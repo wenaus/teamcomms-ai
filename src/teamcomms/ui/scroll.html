@@ -22,9 +22,17 @@ __NAV__
       <form id="search" role="search">
         <input type="search" name="q" maxlength="240" id="q" placeholder="Search dialog" aria-label="Search dialog" autocomplete="off">
         <button aria-label="Search" title="Search"><span>Search</span><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg></button>
+        <label class="days" title="Search the last N × 24 hours. Use 0 for all history.">
+          <input type="number" id="days" name="days" min="0" step="1" value="1" required aria-label="Days back">
+          <span id="days-label">day back</span>
+        </label>
         <button type="button" id="clear" aria-label="Clear" title="Clear"><span>Clear</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 3 10 10M3 13 13 3"/></svg></button>
       </form>
       <span id="count" role="status"></span>
+      <div id="matches" hidden>
+        <button id="previous-match" aria-label="Older match" title="Older match">↑</button>
+        <button id="next-match" aria-label="Newer match" title="Newer match">↓</button>
+      </div>
       <button id="collapse" aria-controls="turns" aria-expanded="false">Expand all</button>
       <button id="copy-all" title="Copy all loaded dialog as Markdown, including full previews and excluding hidden turns" disabled>Copy all</button>
     </div>

@@ -59,6 +59,7 @@ def check():
         page.goto('https://scroll.test/scroll')
         expect(page.locator('article')).to_have_count(6)
         expect(page.locator('#count')).to_have_text('6 turns')
+        expect(page.locator('#days')).to_have_value('1')
         for width in (1280, 420, 520):
             page.set_viewport_size({'width':width, 'height':770})
             selectors = ['h1', '#back', '#forward', '#q', '#count', '#collapse', '#copy-all']
@@ -164,13 +165,26 @@ def check():
         page.fill('#q', 'momenta')
         page.press('#q','Enter')
         expect(page.locator('article')).to_have_count(1)
+        assert parse_qs(urlsplit(page.url).query)['days'] == ['1']
         expect(page.locator('strong mark')).to_have_text('momenta')
         assert copy_all().split('\n\n', 1)[1] == turns[3]['text']
         expect(page.locator('#live-label')).to_contain_text('ago')
-        page.get_by_text('Context', exact=True).click()
+        page.get_by_text('Go here', exact=True).click()
         expect(page.locator('#turn-3.expanded')).to_be_visible()
         page.click('#resume')
         expect(page.locator('article')).to_have_count(1)
+        page.fill('#days', '7')
+        page.fill('#q', 'the')
+        with page.expect_request(lambda r: '/feed?' in r.url and 'days=7' in r.url):
+            page.press('#q','Enter')
+        expect(page.locator('#turn-4')).to_have_attribute('aria-current', 'true')
+        page.click('#previous-match')
+        expect(page.locator('#turn-3')).to_have_attribute('aria-current', 'true')
+        page.click('#next-match')
+        expect(page.locator('#turn-4')).to_have_attribute('aria-current', 'true')
+        page.reload()
+        expect(page.locator('#days')).to_have_value('7')
+        expect(page.locator('#turn-4')).to_have_attribute('aria-current', 'true')
         page.click('#live')
         expect(page.locator('article')).to_have_count(5)
         turns.append(dict(turns[0],id='6',time=turns[-1]['time']+10,text='More data'))

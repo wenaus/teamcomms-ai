@@ -15,7 +15,8 @@
   const canCollapse = () => expandAll || exceptions.size > 0 || unfolded.size > 0;
   let before = false, after = false, follow = false, busy = false, epoch = 0, pending = 0;
   let latest = 0, watchFrom = '';
-  let distilled = true, query = '', focus = '';
+  let distilled = true, query = '', days = 1, focus = '';
+  let match = '';
   const node = (tag, text, cls) => {
     const n = document.createElement(tag);
     if (text !== undefined) n.textContent = text;
@@ -65,14 +66,16 @@
     follow = !query && !after && main.scrollHeight - main.clientHeight - main.scrollTop <= 1;
     if (follow) pending = 0;
   }
-  function address(turn = '', q = '', sessions = selected, save = false) {
+  function address(turn = '', q = '', sessions = selected, save = false, windowDays = days) {
     const p = new URLSearchParams();
     for (const s of sessions) p.append(pinned.has(s) ? 'pin' : 'session', s);
     if (q) p.set('q', q);
+    if (q || windowDays !== 1) p.set('days', windowDays);
     if (turn) p.set('turn', turn);
     if (!distilled) p.set('view', 'all');
     if (expandAll) p.set('open', 'all');
     if (save) {
+      if (q && match) p.set('match', match);
       const a = !follow && capture();
       if (a) {
         p.set('at', a.id.replace(/^turn-/, ''));
@@ -110,6 +113,9 @@
     $('count').textContent = !rows.length && busy ? 'Loading…' :
       rows.length + (query ? (rows.length === 1 ? ' match' : ' matches') : (rows.length === 1 ? ' turn' : ' turns'));
     $('count').title = query ? 'Matching turns loaded' : 'Loaded turns, including grouped and filtered turns';
+    $('matches').hidden = !query || (rows.length < 2 && !before && !after);
+    $('previous-match').disabled = !before && match === rows[0]?.id;
+    $('next-match').disabled = !after && match === rows.at(-1)?.id;
     $('older').hidden = !before;
     $('newer').hidden = !after;
     $('resume').hidden = !focus || !history.state?.search;
@@ -364,8 +370,10 @@
       top.append(entry);
     }
     if (query) {
-      const context = node('button','Context');
-      context.onclick = () => navigate(address(row.id), true);
+      if (match === row.id) article.setAttribute('aria-current', 'true');
+      const context = node('button','Go here');
+      context.title = 'Go to this turn in the surrounding dialog';
+      context.onclick = () => { selectMatch(row.id); navigate(address(row.id), true); };
       top.append(context);
     }
     const body = node('div');
@@ -392,6 +400,7 @@
     article.onclick = e => {
       if (e.target.closest('a') || (e.target.closest('button') && e.target !== toggle) ||
           (e.target !== toggle && !getSelection().isCollapsed)) return;
+      if (query) selectMatch(row.id);
       if (parts.some(part => exceptions.has(part.id))) {
         for (const part of parts) exceptions.delete(part.id);
       } else exceptions.add(row.id);
@@ -403,6 +412,21 @@
     };
     layout();
     return article;
+  }
+  function selectMatch(id) {
+    $('turn-' + match)?.removeAttribute('aria-current');
+    match = id;
+    $('turn-' + id)?.setAttribute('aria-current', 'true');
+  }
+  async function stepMatch(delta) {
+    const version = epoch;
+    const adjacent = () => rows[rows.findIndex(row => row.id === match) + delta];
+    if (!adjacent()) await load(delta < 0 ? 'before' : 'after');
+    if (version !== epoch || !adjacent()) return;
+    selectMatch(adjacent().id);
+    $('turn-' + match).scrollIntoView({block:'center'});
+    status();
+    remember();
   }
   function capture() {
     const y = main.getBoundingClientRect().top;
@@ -473,7 +497,10 @@
     const watching = poll && (after || query);
     const params = new URLSearchParams();
     for (const s of selected) params.append('session', s);
-    if (query && !watching) params.set('q', query);
+    if (query && !watching) {
+      params.set('q', query);
+      params.set('days', days);
+    }
     if (watching) {
       // Keep new turns separate from a historical window or a search.
       if (watchFrom) params.set('after', watchFrom);
@@ -536,6 +563,7 @@
         rows = batch; before = data.before; after = data.after;
       }
       if (follow && rows.length > 300) { rows = rows.slice(-240); before = true; }
+      if (!dir && query && !rows.some(r => r.id === match)) match = rows.at(-1)?.id || '';
       draw(anchor);
       if (!dir) {
         if (reading) {
@@ -568,6 +596,9 @@
     lastStep = Math.max(step, lastStep);
     const p = new URLSearchParams(location.search);
     query = p.get('q') || '';
+    match = query ? p.get('match') || '' : '';
+    days = Number(p.get('days') ?? 1);
+    if (!Number.isSafeInteger(days) || days < 0) days = 1;
     focus = p.get('turn') || '';
     pinned = new Set(p.getAll('pin'));
     selected = new Set([...pinned, ...p.getAll('session')]);
@@ -581,12 +612,16 @@
     latest = 0; watchFrom = '';
     follow = !query && !focus && !reading;
     $('q').value = query;
+    $('days').value = days;
+    daysLabel();
     $('turns').replaceChildren();
     sessions(); artifacts();
     status(); load();
   }
   $('back').onclick = () => history.back();
   $('forward').onclick = () => history.forward();
+  $('previous-match').onclick = () => stepMatch(-1);
+  $('next-match').onclick = () => stepMatch(1);
   $('distilled').onclick = () => {
     const anchor = capture();
     distilled = !distilled;
@@ -607,7 +642,20 @@
     draw(a);
     remember();
   };
-  $('search').onsubmit = e => { e.preventDefault(); navigate(address('', $('q').value.trim())); };
+  function daysLabel() {
+    const value = $('days').valueAsNumber;
+    $('days-label').textContent = value === 1 ? 'day back' : value === 0 ? 'all days' : 'days back';
+  }
+  $('days').oninput = daysLabel;
+  $('days').onchange = () => {
+    if (!$('days').validity.valid || query) return;
+    days = $('days').valueAsNumber;
+    remember();
+  };
+  $('search').onsubmit = e => {
+    e.preventDefault();
+    navigate(address('', $('q').value.trim(), selected, false, $('days').valueAsNumber));
+  };
   $('clear').onclick = () => { $('q').value = ''; navigate(address()); };
   $('q').onsearch = () => { if (!$('q').value && query) navigate(address()); };
   main.addEventListener('scroll', () => {

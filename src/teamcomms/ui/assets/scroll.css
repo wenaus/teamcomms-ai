@@ -33,7 +33,12 @@ button:disabled { opacity: .5; cursor: default }
 #live[aria-pressed=true] { background: #1d382f; color: var(--mint); border-color: #437961 }
 #live[aria-pressed=true]:before { content: "● "; font-size: 10px }
 form { flex-wrap: nowrap; min-width: 0 }
-input { width: 28ch; min-width: 60px; background: #15171a; padding: 3px 8px }
+input { width: 21ch; min-width: 60px; background: #15171a; padding: 3px 8px }
+.days { display: flex; align-items: center; gap: 4px; color: var(--muted) }
+#days { width: 6ch; min-width: 0; padding-inline: 3px; text-align: right }
+#matches { display: flex; gap: 2px }
+#matches button { padding-inline: 5px }
+article[aria-current=true] { outline: 1px solid #ffdb92; outline-offset: -1px }
 .band { margin-top: 6px; font-size: 12px; align-items: baseline; flex-wrap: nowrap }
 .band > span { color: var(--muted); min-width: 8ch }
 .band > div { display: flex; gap: 4px; flex-wrap: wrap; max-height: 86px; overflow: auto }
@@ -86,30 +91,44 @@ article .meta button.filtered { font-weight: 400; color: var(--muted) }
 #turns > details > summary:hover { color: var(--link) }
 mark { color: #ffdb92; background: #55412d }
 :focus-visible { outline: 2px solid var(--link); outline-offset: -2px }
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .toolbar { --section-gap: 12px }
   .history span, .brand { display: none }
 }
-@media (max-width: 700px) {
+@media (max-width: 800px) {
   header { padding: 6px 8px 4px }
   .toolbar, .title-line, .history, .actions, form { gap: 4px }
   .toolbar button { font-size: 12px; padding: 2px 5px }
   #collapse { min-width: calc(12ch + 12px) }
   #copy-all { min-width: calc(8ch + 12px) }
 }
-@media (max-width: 610px) {
-  form span { display: none }
+@media (max-width: 720px) {
+  form button span { display: none }
   form svg { display: block }
   .history button { min-width: 24px }
   input { min-width: 45px }
 }
-@media (max-width: 500px) {
+@media (max-width: 605px) {
+  #days-label { display: none }
+  .days::after { content: 'd' }
+  #days { width: 4ch; appearance: textfield }
+  #days::-webkit-inner-spin-button { appearance: none }
+}
+@media (max-width: 550px) {
   .toolbar { --section-gap: 6px }
   .toolbar button { padding-inline: 3px }
   .title-line { font-size: 11px; gap: 3px }
   #collapse, #copy-all { min-width: auto }
+  .title-line:has(#matches:not([hidden])) { flex-wrap: wrap }
+  .title-line:has(#matches:not([hidden])) form { max-width: calc(100% - 110px) }
 }
-@media (max-width: 400px) {
+@media (max-width: 460px) {
+  .title-line, .title-line button, .title-line input { font-size: 11px; gap: 2px }
+  .title-line h1 { font-size: 13px; margin: 0 }
+  .history button { min-width: 18px }
+  .title-line button { padding-inline: 2px }
+}
+@media (max-width: 410px) {
   .title-line { flex-wrap: wrap }
   form { max-width: calc(100% - 70px) }
 }

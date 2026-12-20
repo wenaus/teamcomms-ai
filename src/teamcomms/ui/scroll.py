@@ -1,8 +1,10 @@
 """Read-only dialog scroll. Hosts supply an authorized queryset and row format."""
+from datetime import timedelta
 from html import escape
 from pathlib import Path
 
 from django.db.models import Max, Q
+from django.utils import timezone
 
 from .rendering import render_body
 
@@ -35,6 +37,18 @@ def filters(params):
     if len(q) > 240 or len(sessions) > 30 or any(len(s) > 200 for s in sessions):
         raise ValueError('Invalid search or session selection')
     return sessions, q
+
+
+def search_since(params):
+    """Rolling search window in 24-hour days. Zero searches all history."""
+    value = params.get('days', '1')
+    if not value.isdecimal():
+        raise ValueError('Days back must be a nonnegative integer')
+    days = int(value)
+    try:
+        return timezone.now() - timedelta(days=days) if days else None
+    except OverflowError as exc:
+        raise ValueError('Days back is out of range') from exc
 
 
 def window(rows, params, *, timestamp=None):
@@ -88,6 +102,8 @@ def team_feed(actor, params):
         rows = rows.filter(session_id__in=[UUID(s) for s in sessions])
     if q:
         rows = rows.filter(content__icontains=q)
+        if since := search_since(params):
+            rows = rows.filter(occurred_at__gte=since)
     batch, before, after = window(rows, params)
     # Recency follows visible dialog across the session, even in search and history.
     recent = base.order_by('-id').values('session_id')[:240]
