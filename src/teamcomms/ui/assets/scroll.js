@@ -122,13 +122,17 @@
     }
     return location.pathname + (p.size ? '?' + p : '');
   }
+  function searchDays(params) {
+    const value = Number(params.get('days') ?? 1);
+    return Number.isSafeInteger(value) && value >= 0 ? value : 1;
+  }
   function stopLabel(params) {
     const ids = [...params.getAll('pin'), ...params.getAll('session')];
     const sessions = ids.map(id => names.get(id)?.name || id).join(', ') || 'All';
     const q = params.get('q');
     if (q) {
       const scope = params.get('scope') === 'any' ? 'Any' : sessions;
-      const days = Number(params.get('days'));
+      const days = searchDays(params);
       return scope + ' · “' + q + '” · ' + (days ? days + 'd' : 'all days');
     }
     const turn = params.get('turn') || params.get('at');
@@ -674,8 +678,7 @@
     const p = new URLSearchParams(location.search);
     query = p.get('q') || '';
     match = query ? p.get('match') || '' : '';
-    days = Number(p.get('days') ?? 1);
-    if (!Number.isSafeInteger(days) || days < 0) days = 1;
+    days = searchDays(p);
     focus = p.get('turn') || '';
     pinned = new Set(p.getAll('pin'));
     selected = new Set([...pinned, ...p.getAll('session')]);

@@ -330,11 +330,13 @@ def check():
         expect(page.locator('#turn-5')).to_be_attached()
         page.evaluate("""() => {
             history.pushState({scrollStep:1}, '', '?session=ops&scope=any&q=momenta&days=7');
-            history.pushState({scrollStep:2}, '', '?session=analysis');
+            history.pushState({scrollStep:2}, '', '?session=analysis&q=sample');
+            history.pushState({scrollStep:3}, '', '?session=analysis');
         }""")
         page.reload()
         page.click('#back', delay=500)
-        expect(history_list.locator('button')).to_have_text(['Any · “momenta” · 7d', 'ops · Live'])
+        expect(history_list.locator('button')).to_have_text([
+            'analysis · “sample” · 1d', 'Any · “momenta” · 7d', 'ops · Live'])
 
         # Browsers without the Navigation API can still retain new labels on reload.
         page.add_init_script("Object.defineProperty(window, 'navigation', {value:undefined})")
