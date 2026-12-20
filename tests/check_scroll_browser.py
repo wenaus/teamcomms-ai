@@ -21,16 +21,24 @@ def check():
         'The reconstruction task completed. [Scroll](https://scroll.test/scroll)'])]
     turns[3]['scroll_links'] = {'https://example.org/data': 'Sample momenta'}
 
+    board = []
     def respond(route):
         url = urlsplit(route.request.url)
         if url.path == '/scroll':
             route.fulfill(content_type='text/html', body=scroll.page(
-                feed='/feed', assets='/assets', home='/', title='TeamComms'))
+                feed='/feed', assets='/assets', home='/', title='TeamComms',
+                head_html='<meta name="scroll-board" content="/board" data-csrf="test" data-team="https://tc.test/board">'))
+        elif url.path == '/board':
+            body = route.request.post_data_json
+            assert route.request.headers['x-csrftoken'] == 'test'
+            board.append(dict(id='note', time=turns[-1]['time']+1, session='_myboard', role='note',
+                              speaker='Me', text=body['text'], origin=body.get('origin')))
+            route.fulfill(json={'id':'note'})
         elif url.path.startswith('/assets/'):
             route.fulfill(path=scroll.ROOT / 'assets' / Path(url.path).name)
         elif url.path == '/feed':
             args = parse_qs(url.query)
-            values = [r for r in turns if r['session'] in args.get('session', ['ops','analysis','_teamcomms'])
+            values = [r for r in turns+board if r['session'] in args.get('session', ['ops','analysis','_teamcomms'])
                       and args.get('q',[''])[0] in r['text']]
             if 'turn' in args:
                 at = next(i for i, r in enumerate(values) if r['id'] == args['turn'][0])
@@ -44,6 +52,8 @@ def check():
             sessions = {s:{'name':s, 'latest':max(t['time'] for t in turns if t['session'] == s)}
                         for s in ['analysis','ops']}
             sessions['ops']['kind'] = 'agent'
+            sessions['_myboard'] = dict(name='My board', kind='board', latest=0)
+            sessions['_tcboard'] = dict(name='TC board', kind='board', latest=0)
             if turns[-1]['session'] == '_teamcomms':
                 sessions['_teamcomms'] = dict(name='TeamComms', kind='teamcomms', latest=turns[-1]['time'],
                     people=[dict(name='Operator', via_ai=True, turn='tc', latest=turns[-1]['time'])])
@@ -391,6 +401,22 @@ def check():
         assert 'turn=tc' in page.url
         assert page.locator('#session-row').evaluate(
             'el => getComputedStyle(el).paddingBlock') == '4px'
+        action = page.locator('#turn-tc .board-action')
+        expect(page.locator('#turn-tc .meta > button').nth(1)).to_have_text('☰')
+        action.click()
+        expect(page.locator('#board-menu button')).to_have_text(['My board', 'TC board'])
+        page.locator('#board-menu button').last.click()
+        expect(page.locator('#board-text')).to_have_value('Calibration news')
+        page.click('#board-cancel')
+        assert not board
+        action.click()
+        page.locator('#board-menu button').first.click()
+        page.locator('#board-result button').first.click()
+        expect(page.locator('#turn-note')).to_contain_text('Calibration news')
+        assert 'session=_myboard' in page.url and board[0]['origin'] == 'tc'
+        page.click('#new-note')
+        expect(page.locator('#board-text')).to_have_value('')
+        page.click('#board-cancel')
         assert not errors, errors
         assert page.evaluate('document.body.scrollWidth <= innerWidth')
         browser.close()

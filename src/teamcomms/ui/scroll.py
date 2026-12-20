@@ -17,7 +17,7 @@ def render_turns(turns, params):
     """Use the Entries renderer. Live refresh overlaps turns already in the browser."""
     known = set(params.getlist('known')) if params.get('after') else set()
     for turn in turns:
-        if turn['id'] not in known:
+        if turn.get('revision') or turn['id'] not in known:
             turn['html'] = render_body(turn['text'])
     return turns
 

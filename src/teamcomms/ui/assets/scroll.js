@@ -231,6 +231,114 @@
       return button;
     }));
   }
+  const boards = document.querySelector('meta[name="scroll-board"]');
+  const destinations = () => Array.from(names).filter(([, s]) => s.kind === 'board');
+  function boardButtons() {
+    if (!boards) return;
+    const list = $('boards');
+    const options = destinations();
+    $('board-label').hidden = list.hidden = !options.length;
+    const active = [];
+    for (const [index, [id, s]] of options.entries()) {
+      const button = sessionButton(s.name, id);
+      if (s.latest) button.append(' ', ageLabel(s.latest, 'time'));
+      if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
+      if (selected.has(id)) active.push(id);
+    }
+    const add = $('new-note');
+    add.hidden = active.length === 0;
+    add.onclick = () => active.length === 1 ? compose(active[0]) : boardMenu(add);
+  }
+  function boardMenu(button, source, text) {
+    const menu = $('board-menu');
+    if (menu.matches(':popover-open')) menu.hidePopover();
+    menu.replaceChildren();
+    for (const [id, s] of destinations()) {
+      if (id === source?.session) continue;
+      const item = node('button', s.name);
+      item.onclick = async () => {
+        menu.hidePopover();
+        if (source && id === '_myboard') {
+          button.disabled = true;
+          try {
+            const saved = await saveNote({origin:source.id, text});
+            const show = node('button', 'Show');
+            show.onclick = () => navigate(address(saved.id, '', [id], false, {pins:new Set()}));
+            const close = node('button', '×');
+            close.setAttribute('aria-label', 'Dismiss');
+            close.onclick = () => { $('board-result').hidden = true; };
+            $('board-result').replaceChildren('Added to My board', show, close);
+            $('board-result').hidden = false;
+          } catch (e) {
+            $('error').textContent = e.message;
+            $('error').hidden = false;
+          } finally { button.disabled = false; }
+        } else compose(id, text);
+      };
+      menu.append(item);
+    }
+    const rect = button.getBoundingClientRect();
+    menu.showPopover();
+    menu.style.left = Math.max(4, Math.min(rect.left, innerWidth - menu.offsetWidth - 6)) + 'px';
+    menu.style.top = (rect.bottom + menu.offsetHeight < innerHeight ? rect.bottom : rect.top - menu.offsetHeight) + 'px';
+    menu.firstChild?.focus();
+  }
+  async function saveNote(body) {
+    const response = await fetch(boards.content, {
+      method:'POST', credentials:'same-origin', redirect:'error',
+      headers:{'X-CSRFToken':boards.dataset.csrf, 'Content-Type':'application/json'},
+      body:JSON.stringify(body)
+    });
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || 'Could not save this item.');
+    return result;
+  }
+  function compose(id, text = '', editing = null) {
+    const shared = id === '_tcboard';
+    const manual = shared && boards.dataset.team.endsWith('/entries');
+    const dialog = $('board-editor');
+    $('board-heading').textContent = names.get(id).name;
+    $('board-help').textContent = manual ?
+      'Copy the text, then choose New in TeamComms. Paste, add the tag scroll-board and save to share with the team.' : shared ?
+      'Only the text below goes to the team. Review it before continuing to TeamComms.' : 'Markdown';
+    $('board-error').textContent = '';
+    $('board-text').value = text;
+    const save = $('board-save');
+    save.textContent = manual ? 'Copy and open Entries' : shared ? 'Continue to TeamComms' : 'Save';
+    $('board-cancel').onclick = () => dialog.close();
+    dialog.onclose = () => { $('board-text').value = ''; };
+    $('board-form').onsubmit = async e => {
+      e.preventDefault();
+      const value = $('board-text').value;
+      if (!value.trim()) return;
+      save.disabled = true;
+      try {
+        if (manual) {
+          const copied = navigator.clipboard.writeText(value);
+          window.open(boards.dataset.team, '_blank', 'noopener,noreferrer');
+          await copied;
+          const close = node('button', '×');
+          close.onclick = () => { $('board-result').hidden = true; };
+          $('board-result').replaceChildren('Copied. In TeamComms choose New, paste, add the tag scroll-board and save.', close);
+          $('board-result').hidden = false;
+        } else if (shared) {
+          const url = new URL(boards.dataset.team);
+          url.hash = 'draft=' + encodeURIComponent(value);
+          window.open(url.href, '_blank', 'noopener,noreferrer');
+        } else {
+          const result = await saveNote({text:value, id:editing?.id, revision:editing?.revision});
+          const target = address(result.id, '', [id], false, {pins:new Set()});
+          if (target === location.pathname + location.search) restore();
+          else navigate(target);
+        }
+        dialog.close();
+      } catch (error) {
+        $('board-error').textContent = error.message;
+      } finally { save.disabled = false; }
+    };
+    dialog.showModal();
+    $('board-text').focus();
+  }
   function sessions() {
     searchScope();
     const items = [sessionButton('All', null)];
@@ -239,6 +347,7 @@
     const last = id => names.get(id)?.latest || 0;
     for (const id of ids.sort((a,b) => last(b) - last(a))) {
       const s = names.get(id) || {name:id,host:''};
+      if (s.kind === 'board') continue;
       const team = s.kind === 'teamcomms';
       const b = sessionButton(team ? 'All' : s.name || id.slice(0, 8), id);
       b.classList.toggle('agent', s.kind === 'agent');
@@ -257,7 +366,9 @@
         teamRow(id, b, s.people);
       } else items.push(b);
     }
-    $('team-row').hidden = !hasTeam;
+    boardButtons();
+    $('team-row').hidden = !hasTeam && $('boards').hidden;
+    for (const el of document.querySelectorAll('#team-row > span:first-child, #team-stream')) el.hidden = !hasTeam;
     const list = $('sessions');
     items.forEach((b, index) => {
       if (list.children[index] !== b) list.insertBefore(b, list.children[index] || null);
@@ -432,6 +543,16 @@
     stamp.append(' (', ageLabel(row.time), ')');
     stamp.title = date.toString();
     top.append(toggle);
+    if (boards && destinations().some(([id]) => id !== row.session)) {
+      const menu = node('button', '☰', 'board-action');
+      menu.title = 'Add to board';
+      menu.setAttribute('aria-label', menu.title);
+      menu.onclick = () => boardMenu(menu, source, fullText());
+      top.append(menu);
+    }
+    const speaker = node('button', row.speaker);
+    speaker.onclick = () => toggle.click();
+    top.append(speaker);
     if (row.audience) top.append(node('span', '→ ' + row.audience));
     top.append(meta);
     if (filtered) {
@@ -452,8 +573,18 @@
     top.append(stamp);
     const source = parts.find(part => part.id === focus) || row;
     const which = parts.length > 1 ? (source === row ? 'first turn' : 'linked turn') : 'turn';
+    if (row.session === '_myboard') {
+      const edit = node('button', 'Edit');
+      edit.onclick = () => compose(row.session, row.text, row);
+      top.append(edit);
+      if (row.origin) {
+        const original = node('button', 'Source');
+        original.onclick = () => navigate(address(row.origin, '', row.originBoard ? [row.originBoard] : [], false, {pins:new Set()}));
+        top.append(original);
+      }
+    }
     if (source.href) {
-      top.append(copyButton('copy_link', 'Copy the TJAI entry URL for the ' + which,
+      top.append(copyButton('copy_link', 'Copy the entry URL for the ' + which,
         () => new URL(source.href, location.href).href));
     }
     const fullText = () => parts.map(part => part.text).join(' · ');
@@ -464,6 +595,8 @@
       return heading.filter(Boolean).join(' · ') + '\n\n' + fullText();
     });
     function scrollpoint() {
+      if (name?.kind === 'board' && !selected.has(row.session))
+        return address(row.id, '', [row.session], false, {pins:new Set()});
       if (!query || (!searchAny && selected.size) || !source.session) return address(source.id);
       const home = new URLSearchParams();
       for (const s of selected) home.append(pinned.has(s) ? 'pin' : 'session', s);
@@ -472,8 +605,8 @@
     top.append(copyButton('copy_scrollpoint', 'Copy a link to this point in Scroll with surrounding dialog',
       () => new URL(scrollpoint(), location.href).href));
     if (source.href) {
-      const entry = link('Entry ↗', source.href);
-      entry.title = 'Open the TJAI entry for the ' + which + ' in a new tab';
+      const entry = link(row.session === '_tcboard' ? 'Edit in TC ↗' : 'Entry ↗', source.href);
+      entry.title = 'Open the entry for the ' + which + ' in a new tab';
       top.append(entry);
     }
     if (query) {
@@ -490,7 +623,8 @@
     article.append(top, body);
     function layout() {
       const open = expandAll !== parts.some(part => exceptions.has(part.id));
-      toggle.textContent = (open ? '▾ ' : '▸ ') + row.speaker;
+      toggle.textContent = open ? '▾' : '▸';
+      toggle.setAttribute('aria-label', open ? 'Collapse turn' : 'Expand turn');
       toggle.setAttribute('aria-expanded', open);
       article.classList.toggle('expanded', open);
       body.className = open ? 'text' : 'text preview';
@@ -637,6 +771,13 @@
       if (poll) syncFollow();
       $('error').hidden = true;
       const seen = new Map(rows.map(r => [r.id, r]));
+      let revised = false;
+      for (const item of data.turns) {
+        if (item.revision && seen.has(item.id) && seen.get(item.id).revision !== item.revision) {
+          Object.assign(seen.get(item.id), prepare(item));
+          revised = true;
+        }
+      }
       const incoming = data.turns.filter(r => !seen.has(r.id));
       let changed = false;
       const prior = latest;
@@ -654,7 +795,7 @@
         if (changed) sessions();
         return;
       }
-      if (poll && !incoming.length) {
+      if (poll && !incoming.length && !revised) {
         if (changed) {
           sessions();
           if (follow) tail();
@@ -706,6 +847,7 @@
   }
   function restore() {
     closeHistory();
+    $('board-result').hidden = true;
     clearTimeout(saveTimer);
     step = history.state?.scrollStep || 0;
     lastStep = Math.max(step, lastStep);
@@ -875,7 +1017,8 @@
   });
   main.addEventListener('scrollend', remember);
   function poll() {
-    if (!document.hidden && getSelection().isCollapsed) load('poll');
+    if (!document.hidden && getSelection().isCollapsed && !$('board-editor').open &&
+        !$('board-menu').matches(':popover-open')) load('poll');
   }
   document.addEventListener('visibilitychange', poll);
   window.addEventListener('popstate', restore);

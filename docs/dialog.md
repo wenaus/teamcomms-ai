@@ -134,3 +134,20 @@ from old configuration. Install the same pinned connector package on each host.
 An existing native session can keep running: attach the updated recorder with
 its registered session, native ID, transcript, socket and owner PID. This leaves
 the receiver, enrollment, no-greeting state and personal TJAI capture intact.
+
+## Scroll whiteboards
+
+In a Scroll with boards enabled, use ☰ beside the turn arrow. **My board**
+saves the visible turn with its Markdown and a link back to the conversation.
+If several prompts appear together, the saved text includes those prompts.
+Filtered turns between them stay out. The item is a copy. Editing it leaves
+the original dialog intact.
+
+Choose a board in the TeamComms row to see its items or start a new one.
+Pin a board to read it alongside a session. Search **Any** to include both
+boards. The ordinary dialog view leaves board copies out.
+
+**TC board** opens an editable draft. Review the text before sharing it.
+The team receives only what you save through your signed-in TeamComms account.
+The board consists of active TeamComms entries tagged `scroll-board`.
+Use the entry editor to revise an item, see its history or archive it.

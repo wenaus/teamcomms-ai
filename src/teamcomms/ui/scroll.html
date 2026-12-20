@@ -58,12 +58,25 @@ __NAV__
       <div id="team-stream"></div>
       <span id="people-label" title="Last contribution to TeamComms in the past seven days">Active this week</span>
       <div id="people"></div>
+      <span id="board-label" hidden>Whiteboards</span>
+      <div id="boards" hidden></div><button id="new-note" hidden>New item</button>
     </div>
     <div class="band" id="sources" hidden><span id="links-label" title="Distilled shows links selected by a reader or given a title by the author. Turn Distilled off for all links from loaded turns.">Selected links</span><div id="links"></div></div>
   </div>
+  <div id="board-result" role="status" hidden></div>
   <div id="error" role="alert" hidden></div>
 </header>
 <nav id="history-list" aria-label="Scroll history" hidden></nav>
+<div id="board-menu" popover aria-label="Add to board"></div>
+<dialog id="board-editor" aria-labelledby="board-heading">
+  <form id="board-form">
+    <strong id="board-heading"></strong>
+    <span id="board-help"></span>
+    <textarea id="board-text" required maxlength="40000" aria-label="Board item in Markdown"></textarea>
+    <div id="board-error" role="alert"></div>
+    <button type="submit" id="board-save">Save</button><button type="button" id="board-cancel">Cancel</button>
+  </form>
+</dialog>
 <main tabindex="0" aria-label="Dialog history">
   <button id="older" class="page" hidden>Earlier turns</button>
   <section id="turns"></section>
