@@ -19,29 +19,36 @@ class TeamCommsCapcom {
   }
   refs(text){return text.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{const [entry_id,revision]=s.split('@');return {entry_id,revision:revision?Number(revision):null};});}
   async start(){
-    document.title='Capcom · TeamComms';document.querySelector('nav a[href="'+this.prefix+'/capcom"]').setAttribute('aria-current','page');document.querySelectorAll('main>section').forEach(e=>e.hidden=true);
     const root=this.el('section',undefined,document.querySelector('main'),'layout capcom');root.id='capcom-view';
-    const aside=this.el('aside',undefined,root);this.el('h1','Capcom',aside);
-    const form=this.el('form',undefined,aside),query=this.field('Find topic',form);query.id='capcom-query';
+    const id=location.pathname.slice(this.prefix.length).match(/^\/capcom\/([0-9a-f-]{36})$/)?.[1];
+    if(id){
+      this.el('a','← Capcom',root).href=this.prefix+'/capcom'+location.search;
+      this.panel=this.el('article',undefined,root);this.panel.id='capcom-thread';
+      await this.open(id);
+      return;
+    }
+    const form=this.el('form',undefined,root,'filters');
+    this.el('h1','Capcom',form);
+    const query=this.field('Find topic',form);query.id='capcom-query';
     const view=this.field('View',form,'select');for(const [v,t] of [['attention','Attention'],['followed','Following'],['all','All topics']]){const o=this.el('option',t,view);o.value=v;}
     const params=new URLSearchParams(location.search);query.value=params.get('query')||'';view.value=params.get('view')||'attention';
     this.el('button','Search',form);form.onsubmit=e=>{e.preventDefault();location.href=this.prefix+'/capcom?'+new URLSearchParams({query:query.value,view:view.value});};
-    this.topicList=this.el('div',undefined,aside);this.topicList.id='capcom-topics';
-    this.moreTopics=this.button('More topics',aside,()=>this.list(this.next));this.moreTopics.hidden=true;
+    this.topicList=this.el('div',undefined,root);this.topicList.id='capcom-topics';
+    this.moreTopics=this.button('More topics',root,()=>this.list(this.next));this.moreTopics.hidden=true;
     if(this.identity.scopes.includes('capcom:write')){
-      const create=this.el('details',undefined,aside);this.el('summary','Create topic',create);
+      const create=this.el('details',undefined,root);this.el('summary','Create topic',create);
       const key=this.field('Topic key',create),title=this.field('Title',create);key.id='topic-key';title.id='topic-title';
       this.button('Create topic',create,async()=>{const r=await this.mutate('/api/capcom/topics',{key:key.value,title:title.value});location.href=this.prefix+r.path;});
     }
-    this.panel=this.el('article',undefined,root);this.panel.id='capcom-thread';
-    const id=location.pathname.slice(this.prefix.length).match(/^\/capcom\/([0-9a-f-]{36})$/)?.[1];
-    await this.list(0);if(id)await this.open(id);else this.el('p','Open a topic to see its current work, decisions and retained history.',this.panel);
-    await this.attention(aside);
+    await this.list(0);
+    await this.attention(root);
   }
   async list(offset){
+    if(!this.topicList)return;
     const q=new URLSearchParams(location.search);q.set('offset',offset||0);q.set('limit',25);
     const r=await this.api('/api/capcom/topics?'+q);if(!offset)this.topicList.replaceChildren();
-    for(const t of r.topics){const a=this.el('a',(t.unread?'● ':'')+t.title,this.topicList,'entry-row');a.href=this.prefix+t.path;this.el('small',t.key+(t.following?' · following':''),a);}
+    for(const t of r.topics){const a=this.el('a',(t.unread?'● ':'')+t.title,this.topicList,'entry-row');a.href=this.prefix+t.path+location.search;this.el('small',t.key+(t.following?' · following':''),a);}
+    if(!offset&&!r.topics.length)this.el('p','No topics match this view.',this.topicList);
     this.next=r.next_offset;this.moreTopics.hidden=this.next===null;
   }
   async open(id){

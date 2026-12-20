@@ -1,14 +1,17 @@
 # Browser interface
 
-The authenticated TeamComms root introduces **Notify LLM** above Entries, with
-the script command, required JSON fields, a session-directory link, retry guidance
-and links to the complete documentation and runnable Python example. The guide
-is rendered with the page; opening it does not send notifications. Direct component
-pages retain their existing layouts. Shared navigation also exposes
-the canonical [Pouch](pouch.md), structured [Inflight](inflight.md) work and
-read-only session and Dialog views. All pages,
-assets, reads and writes use the installation's existing authentication boundary
-and URL prefix.
+The TeamComms home page opens **Scroll** for readers with Dialog access.
+It uses the same viewer as TJAI and shows only the dialog shared with this team.
+The menu also opens **TC board**, **Capcom**, **Entries**, **Sessions**,
+**Dialog** and the **Notify LLM** guide. The guide at `/?guide=notify` also
+serves as the landing page for Entries readers without Dialog access.
+
+Open an entry or topic to read it at full width. The link above it returns
+to the filtered list. **New** opens a separate editor. Each section loads
+its own scripts, so browsing lists does not load the document editor.
+[Pouch](pouch.md) and [Inflight](inflight.md) remain available by direct link
+at `/pouch` and `/inflight`. All pages and assets use the installation's
+authentication and URL prefix.
 
 ## Scroll
 
@@ -121,8 +124,8 @@ the editor. The source pane is vertically resizable. Theme selection supports
 system, light and dark; theme, source/rendered view and autosave preference
 persist in the browser for the installation path.
 The saved theme is applied by a blocking same-origin script before styles and
-the editor load, so navigation does not briefly render the light theme. System
-preference is the fallback when no valid saved preference exists.
+the editor load, so navigation does not briefly render the light theme. Dark is
+the default when no valid preference exists.
 
 Entries can be searched, opened by permanent UUID link, created with a readable
 slug, edited, archived and inspected by revision. The editor writes title,

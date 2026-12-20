@@ -13,10 +13,6 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
   const incoming = new URLSearchParams(location.hash.slice(1));
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   const write = identity.scopes.includes('entries:write');
-  document.title = 'TC board · ' + identity.team_name;
-  $('entries-view').hidden = true;
-  const board = $('team-board');
-  board.hidden = false;
   $('board-home').href = url();
   $('board-new').href = url() + '&new=1';
   $('board-new').hidden = !write;
@@ -29,7 +25,7 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
       return;
     }
     const heading = title || 'Board item';
-    document.title = heading + ' · ' + document.title;
+    document.title = document.title + ' · ' + heading;
     const actions = $('board-actions');
     actions.append(node('time', new Date(item.created_at).toLocaleString()), ' · revision ' + item.revision);
     const copy = node('button', 'copy_link');

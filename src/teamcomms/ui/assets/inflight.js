@@ -11,14 +11,6 @@ class TeamCommsInflight {
     this.claimUI=new TeamCommsClaims(this);
     if(!this.mode)return;
     const $=this.$;
-    $('entries-view').querySelector('h1').textContent='Inflight';
-    document.querySelector('label[for=query]').textContent='Search work';
-    $('query').placeholder='Title or description';
-    $('kind-filter').innerHTML='<option value="operator">Operator work</option><option value="all">Include internal</option><option value="internal">Internal only</option>';
-    $('kind-filter').setAttribute('aria-label','Visibility');
-    $('status-filter').innerHTML='<option value="live">Live</option><option value="done">Done</option><option value="all">All work</option>';
-    $('empty-title').textContent='Work that keeps its owner';
-    $('empty-detail').textContent='Create work, coordination or an incident. Track progress, handoffs and completion evidence across sessions.';
     $('entry-status').closest('label').hidden=true;
     $('restore-version').hidden=true;
     const panel=document.createElement('section');panel.id='work-controls';panel.className='work-controls';

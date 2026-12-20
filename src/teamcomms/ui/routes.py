@@ -8,17 +8,18 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
-from starlette.responses import HTMLResponse, JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from teamcomms.entries.operations import read_entry
 from teamcomms.entries.schemas import ReadEntry
-from teamcomms.service.access import AccessError, current_principal
+from teamcomms.service.access import AccessError, current_authentication, current_principal
+from teamcomms.service.operations import whoami
 from teamcomms.service.dispatch import invoke
 from .rendering import render_body
-from . import scroll
+from . import scroll, shell
 
 ROOT = Path(__file__).parent
 SECURITY_HEADERS = {
@@ -52,23 +53,34 @@ def routes(browser_csrf_url=None):
     async def page(request):
         try:
             path = request.url.path.removeprefix(request.scope.get('root_path', ''))
-            current_principal.get().require('capcom:read' if path == '/capcom' or path.startswith('/capcom/') else 'inflight:read' if path == '/inflight' or path.startswith('/inflight/') else 'entries:read')
+            actor = current_principal.get()
+            if path == '/' and not request.query_params.get('guide') and 'dialog:read' in actor.scopes:
+                return await dialog_scroll(request)
+            scope = {'capcom': 'capcom:read', 'inflight': 'inflight:read', 'dialog': 'dialog:read',
+                     'sessions': 'directory:read'}.get(path.strip('/').split('/')[0], 'entries:read')
+            actor.require(scope)
+            prefix = request.scope.get('root_path', '').rstrip('/')
+            settings = {'prefix': prefix, 'csrf_url': browser_csrf_url}
+            if current_authentication.get(None) is not None:
+                settings['identity'] = await invoke(whoami)
+            config = escape(json.dumps(settings), quote=True)
+            return HTMLResponse(shell.page(prefix, path, request.query_params, config), headers=SECURITY_HEADERS)
         except AccessError as error:
             return JSONResponse({'error': str(error)}, status_code=error.status)
-        prefix = request.scope.get('root_path', '').rstrip('/')
-        config = escape(json.dumps({'prefix': prefix, 'csrf_url': browser_csrf_url}), quote=True)
-        html = (ROOT / 'index.html').read_text().replace('__CONFIG__', config)
-        guide = (ROOT / 'notify-llm.html').read_text() if path == '/' else ''
-        html = html.replace('__NOTIFY_GUIDE__', guide)
-        html = html.replace('__PREFIX__', escape(prefix, quote=True))
-        return HTMLResponse(html, headers=SECURITY_HEADERS)
+
+    async def scripts(request):
+        name = request.path_params['name']
+        if name not in shell.PACKS:
+            return Response(status_code=404)
+        return Response(shell.script(name), media_type='text/javascript', headers=SECURITY_HEADERS)
 
     async def dialog_scroll(request):
         try:
             current_principal.get().require("dialog:read")
             prefix = request.scope.get("root_path", "").rstrip("/")
             return HTMLResponse(scroll.page(feed=prefix + "/api/scroll", assets=prefix + "/assets",
-                                           home=prefix + "/dialog", title="TeamComms"), headers=SECURITY_HEADERS)
+                                           title="TeamComms", navigation_html=shell.menu(prefix, "Scroll"),
+                                           head_html="<style>" + (ROOT / "assets/menu.css").read_text() + "</style>"), headers=SECURITY_HEADERS)
         except AccessError as error:
             return JSONResponse({"error": str(error)}, status_code=error.status)
 
@@ -134,4 +146,5 @@ def routes(browser_csrf_url=None):
             Route('/dialog/sharing/{session_id:uuid}', sharing_page),
             Route('/api/entries/render', render, methods=['POST']),
             Route('/api/entries/compare', compare, methods=['POST']),
+            Route('/assets/section-{name}.js', scripts),
             Mount('/assets', StaticFiles(directory=ROOT / 'assets'))]

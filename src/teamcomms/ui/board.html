@@ -1,0 +1,15 @@
+<section id="team-board">
+<div class="filters"><h1><a id="board-home" href="__PREFIX__/entries?board=tc">TC board</a></h1><a id="board-new" class="primary" hidden>New item</a><span id="board-team"></span></div>
+<div id="board-message" role="status"></div>
+<div class="row" id="board-actions">
+<details id="board-menu" hidden><summary aria-label="Board actions">☰</summary><button id="board-delete">Delete</button></details>
+</div>
+<article id="board-item"></article>
+<form id="board-create" hidden>
+<p id="board-audience"></p>
+<input id="board-title" maxlength="240" placeholder="Title (optional)" aria-label="Title">
+<textarea id="board-text" required maxlength="40000" rows="14" placeholder="Write a board item in Markdown" aria-label="Board item"></textarea>
+<button class="primary" id="board-save">Share with team</button>
+</form>
+<div id="board-list"></div><button id="board-more" hidden>Earlier items</button>
+</section>

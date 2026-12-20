@@ -16,7 +16,7 @@
   }
   let editor=null;
   const savedTheme=storageGet(pref+'theme');
-  $('theme').value=['system','light','dark'].includes(savedTheme)?savedTheme:'system'; theme();
+  $('theme').value=['system','light','dark'].includes(savedTheme)?savedTheme:'dark'; theme();
   $('theme').onchange=()=>{storageSet(pref+'theme',$('theme').value);theme();}; media.addEventListener('change',theme);
   async function api(path,data) {
     const options={credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}};
@@ -37,12 +37,8 @@
     return value;
   }
   let identity;
-  try { identity=await api('/api/whoami'); } catch(e) { showError(e.message); return; }
+  try { identity=config.identity||await api('/api/whoami'); } catch(e) { showError(e.message); return; }
   $('identity').textContent=`${identity.name} · ${identity.team_name}`;
-  if(config.csrf_url) {
-    try { const r=await fetch(config.csrf_url,{credentials:'same-origin',cache:'no-store',redirect:'error'});if(!r.ok)throw new Error('Browser CSRF setup failed.'); }
-    catch(e){showError(e.message);}
-  }
   function render(target, html) {
       target.innerHTML=html;
       target.querySelectorAll('a').forEach(a=>{a.target='_blank';a.rel='noopener noreferrer';});
@@ -59,6 +55,19 @@
     return;
   }
   if(location.pathname.slice(prefix.length).startsWith('/capcom')){try{await new TeamCommsCapcom(prefix,api,identity,showError).start();}catch(e){showError(e.message);}return;}
+  if ($('directory-view') || $('dialog-view')) {
+    try { await directory(api, showError); } catch(e) { showError(e.message); }
+    return;
+  }
+  if ($('search-form')) {
+    try { await listRecords(api, identity); }
+    catch(e) { $('entry-list').replaceChildren(); showError(e.message); }
+    return;
+  }
+  if(!$('entries-view')) return;
+  const listQuery = new URLSearchParams(location.search);
+  for (const key of ['new','source_entry','source_revision','revision']) listQuery.delete(key);
+  const suffix = listQuery.size ? '?' + listQuery : '';
   const workUI=new TeamCommsInflight(prefix,api,identity,showError), isWork=workUI.mode;
   const canWrite=identity.scopes.includes(isWork?'inflight:write':'entries:write');
   const readPath=isWork?'/api/inflight/read?':'/api/entries/read?';
@@ -80,7 +89,7 @@
     document.querySelectorAll('[data-edit]').forEach(b=>b.disabled=!allowed);
     if(isWork)workUI.display(entry,pinned);
   }
-  let recovered=null, selectedVersion=null, timer=null, listOffset=null, historyOffset=null, previewNumber=0;
+  let recovered=null, selectedVersion=null, timer=null, historyOffset=null, previewNumber=0;
   let tab;
   try { tab=sessionStorage.getItem(pref+'tab')||crypto.randomUUID();sessionStorage.setItem(pref+'tab',tab); }
   catch(e) { tab=crypto.randomUUID();showError('Per-tab storage unavailable: '+e.message); }
@@ -181,22 +190,21 @@
     boardLink.href=documentPath()+'?board=tc';
     $('conflict').hidden=true;$('comparison').hidden=true;$('history').hidden=false;
     writable();
-    clearError();status(pinned?'Saved revision — read only':'Saved');history.replaceState(null,'',documentPath()+(pinned?'?revision='+revision:''));
-    document.title=(base.title||'Untitled')+' · TeamComms';
-    offerRecovery();await listHistory();await setView(storageGet(pref+'view')||'source');
+    clearError();status(pinned?'Saved revision — read only':'Saved');
+    document.title=(document.title.startsWith('[DEV]')?'[DEV] ':'')+(base.title||'Untitled')+' · TeamComms';
+    offerRecovery();await Promise.all([listHistory(),setView(storageGet(pref+'view')||'source')]);
     editor.cm.refresh();
   }
-  $('new-entry').onclick=()=>{
-    if(busy || (dirty()&&!confirm('Start a new entry? The current draft will remain recoverable.')))return;
-    if(dirty())retain();clearTimeout(timer);$('to-board').hidden=true;entry=null;revision=null;blocked=false;remote=null;isPouch=false;pinned=false;writable();
+  function newEntry(){
+    if(!canWrite) throw new Error('You do not have permission to create this record.');
+    clearTimeout(timer);$('to-board').hidden=true;entry=null;revision=null;blocked=false;remote=null;isPouch=false;pinned=false;writable();
     base={title:'',content:'',tags:[],status:'active',priority:null,...(isWork?{criteria:'',visibility:'operator'}:{})};fill(base,true);
     $('slug').value='note-'+crypto.randomUUID();$('new-kind').value='note';
     $('empty').hidden=true;$('editor-pane').hidden=false;$('new-fields').hidden=isWork;
     $('history').hidden=true;$('comparison').hidden=true;$('conflict').hidden=true;
     $('entry-label').textContent=isWork?'New work':'New entry';$('permalink').hidden=true;$('current-document').hidden=true;$('export-saved').hidden=true;status('New — save to create','unsaved');
-    history.replaceState(null,'',prefix+(isWork?'/inflight':'/entries'));offerRecovery();setView('source');$('title').focus();
-  };
-  $('new-entry').disabled=!canWrite;
+    offerRecovery();setView('source');$('title').focus();
+  }
   async function detectConflict() {
     if(!entry)return;
     remote=await api(readPath+new URLSearchParams({entry_id:entry.entry_id,max_content_length:40000}));
@@ -218,11 +226,11 @@
       entry=isWork?result:{...entry,...result,state:{...entry?.state,...sent}};revision=result.revision;base=sent;saved=true;
       $('new-fields').hidden=true;$('history').hidden=false;$('entry-label').textContent=`${entry.slug||entry.kind} · revision ${revision}`;
       links();if(isWork)workUI.display(entry,pinned);
-      history.replaceState(null,'',documentPath());
+      history.replaceState(null,'',documentPath()+suffix);
       clearError();
       if(previousDraftKey!==draftKey())storageSet(previousDraftKey,JSON.stringify({fields:sent,base:sent,ts:Date.now()}));
       retain();status(dirty()?'Unsaved — newer typing retained':'Saved',dirty()?'unsaved':'saved');
-      await Promise.all([listHistory(),listEntries()]).catch(e=>showError('Saved; history/list refresh unavailable: '+e.message));
+      await listHistory().catch(e=>showError('Saved; history refresh unavailable: '+e.message));
     } catch(e) {
       retain();status('Save failed — draft retained','error');showError(e.message);
       if(e.status===409 && entry) {try{await detectConflict();}catch(err){showError(e.message+' Latest revision unavailable: '+err.message);blocked=true;}}
@@ -250,23 +258,6 @@
   $('find-text').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('find-next').click();}};
   $('replace-one').onclick=()=>{if(editor.cm.getSelection()===$('find-text').value && $('find-text').value)editor.cm.replaceSelection($('replace-text').value,'around','+input');else $('find-status').textContent='Find and select a match first';};
   document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save();}});
-  async function listEntries(more=false) {
-    const params={limit:25,offset:more?listOffset:0};
-    for(const [key,id] of (isWork?[['query','query'],['visibility','kind-filter'],['view','status-filter']]:[['query','query'],['kind','kind-filter'],['status','status-filter']]))if($(id).value)params[key]=$(id).value;
-    const result=await api((isWork?'/api/inflight?':'/api/entries?')+new URLSearchParams(params));
-    if(!more)$('entry-list').replaceChildren();
-    for(const item of result.entries){
-      const a=document.createElement('a');a.className='entry-row';a.href=prefix+(isWork?'/inflight/':'/entries/')+item.entry_id;
-      a.textContent=item.title||item.slug||'Untitled';const small=document.createElement('small');
-      small.textContent=isWork?`${item.state} · ${item.owner_name} · v${item.revision}${item.blockers?' · '+item.blockers:''}`:`${item.kind} · v${item.revision} · ${new Date(item.modified_at).toLocaleString()}`;a.append(small);
-      if(entry?.entry_id===item.entry_id)a.setAttribute('aria-current','page');
-      a.onclick=e=>{e.preventDefault();clearError();openEntry(item.entry_id).catch(e=>showError(e.message));};$('entry-list').append(a);
-    }
-    if(!result.entries.length&&!more)$('entry-list').textContent='No entries match.';
-    listOffset=result.next_offset;$('more-entries').hidden=listOffset===null;
-  }
-  $('search-form').onsubmit=e=>{e.preventDefault();listEntries().catch(e=>showError(e.message));};
-  $('more-entries').onclick=()=>listEntries(true).catch(e=>showError(e.message));
   async function listHistory(more=false) {
     if(!entry)return;
     const result=await api((isWork?'/api/inflight/changes?':'/api/entries/revisions?')+new URLSearchParams({entry_id:entry.entry_id,limit:25,offset:more?historyOffset:0}));
@@ -316,7 +307,7 @@
       clearError();retain();status(dirty()?'Restored — newer typing retained':'Restored as revision '+revision,dirty()?'unsaved':'saved');
       $('entry-label').textContent=`${entry.slug||entry.kind} · revision ${revision}`;
       links();
-      await Promise.all([listHistory(),listEntries()]).catch(e=>showError('Restored; history/list refresh unavailable: '+e.message));$('comparison').hidden=true;
+      await listHistory().catch(e=>showError('Restored; history refresh unavailable: '+e.message));$('comparison').hidden=true;
     } catch(e) {
       showError(e.message);
       if(e.status===409)try{await detectConflict();}catch(error){showError(error.message);blocked=true;}
@@ -324,27 +315,12 @@
   };
   window.addEventListener('beforeunload',e=>{if(dirty()){retain();e.preventDefault();e.returnValue='';}});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty())retain();});
-  async function sessions(){
-    const result=await api('/api/comms/sessions?limit=100');$('session-list').replaceChildren();
-    for(const s of result.sessions){const row=document.createElement('div');row.className='session';row.textContent=`${s.name} · ${s.host} · ${s.client} · ${s.online?'online':'offline'} · ${s.state||''} · ${s.delivery_mode||''} · ${s.session_id}`;$('session-list').append(row);}
-    if(result.next_offset!==null){const p=document.createElement('p');p.textContent='Showing the first 100 sessions.';$('session-list').append(p);}
-  }
-  $('refresh-sessions').onclick=()=>sessions().catch(e=>showError(e.message));
-  async function dialog(){
-    const params={limit:40};if($('dialog-host').value)params.host=$('dialog-host').value;
-    const result=await api('/api/dialog?'+new URLSearchParams(params));$('dialog-list').replaceChildren();
-    for(const d of result.events||[]){const row=document.createElement('div');row.className='dialog-record';const h=document.createElement('strong');
-      h.textContent=`${d.host||''} · ${d.role||d.actor_role||''} · ${d.phase||''} · ${d.occurred_at||''}`;
-      const attribution=document.createElement('small');attribution.textContent=JSON.stringify(d.attribution||{})+(d.truncated?' · content truncated':'')+(d.message_id?' · message '+d.message_id:'');
-      const body=document.createElement('pre');body.textContent=d.content||'';row.append(h,attribution,body);$('dialog-list').append(row);}
-    const p=document.createElement('p');p.textContent=(result.truncated?'More history is available through the Dialog API. ':'')+(result.coverage?.detail||'Bounded opt-in history; coverage may be incomplete.');$('dialog-list').append(p);
-  }
-  $('dialog-form').onsubmit=e=>{e.preventDefault();dialog().catch(e=>showError(e.message));};
-  for(const a of document.querySelectorAll('header a')) a.addEventListener('click',e=>{if(busy){e.preventDefault();showError('A save is in progress. Your draft is retained.');}});
+  for(const a of document.querySelectorAll('#tc-menu a, #back-list')) a.addEventListener('click',e=>{if(busy){e.preventDefault();showError('A save is in progress. Your draft is retained.');}});
   async function openPouch() {
     try {await openEntry(null,{pouch:true,revision:new URLSearchParams(location.search).get('revision')});}
     catch(e){
       if(e.status!==404||location.search)throw e;
+      $('empty').hidden=false;
       $('empty-title').textContent='The team’s Pouch';
       $('empty-detail').textContent='One shared working document, with authorship and preserved revisions. Create it empty to begin.';
       $('initialize-pouch').hidden=!canWrite;
@@ -352,16 +328,25 @@
   }
   $('initialize-pouch').onclick=async()=>{
     $('initialize-pouch').disabled=true;
-    try {await api('/api/pouch/initialize',{});await openPouch();await listEntries();}
+    try {await api('/api/pouch/initialize',{});await openPouch();}
     catch(e){showError(e.message);}
     finally{$('initialize-pouch').disabled=false;}
   };
-  workUI.setup({changed,dirty,refresh:async()=>{await openEntry(entry.entry_id);await listEntries();}});
+  workUI.setup({changed,dirty,refresh:async()=>{await openEntry(entry.entry_id);}});
   try {
     const path=location.pathname.slice(prefix.length);
-    document.querySelectorAll('nav a').forEach(a=>{if(path.startsWith(new URL(a.href).pathname.slice(prefix.length)))a.setAttribute('aria-current','page');});
-    if(path==='/sessions'){$('entries-view').hidden=true;$('directory-view').hidden=false;await sessions();}
-    else if(path==='/dialog'){$('entries-view').hidden=true;$('dialog-view').hidden=false;await dialog();}
-    else {await listEntries();if(path==='/pouch')await openPouch();else {const id=path.match(/^\/(?:entries|inflight)\/([0-9a-f-]{36})$/)?.[1];if(id)await openEntry(id,{revision:new URLSearchParams(location.search).get('revision')});else if(isWork&&new URLSearchParams(location.search).has('source_entry')){const q=new URLSearchParams(location.search);$('new-entry').click();$('work-source').value=q.get('source_entry');$('work-source-revision').value=q.get('source_revision')||'';}}}
+    const q=new URLSearchParams(location.search);
+    const id=path.match(/^\/(?:entries|inflight)\/([0-9a-f-]{36})$/)?.[1];
+    if(path==='/pouch') await openPouch();
+    else {
+      $('back-list').href=prefix+(isWork?'/inflight':'/entries')+suffix+(id?'#row-'+id:'');
+      $('back-list').hidden=false;
+      if(id) return await openEntry(id,{revision:q.get('revision')});
+      newEntry();
+      if(isWork&&q.has('source_entry')){
+        $('work-source').value=q.get('source_entry');
+        $('work-source-revision').value=q.get('source_revision')||'';
+      }
+    }
   }catch(e){showError(e.message);}
 })();
