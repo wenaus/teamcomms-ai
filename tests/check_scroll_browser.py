@@ -58,6 +58,16 @@ def check():
         page.route('**/*', respond)
         page.goto('https://scroll.test/scroll')
         expect(page.locator('article')).to_have_count(6)
+        expect(page.locator('#count')).to_have_text('6 turns')
+        for width in (1280, 420, 520):
+            page.set_viewport_size({'width':width, 'height':770})
+            selectors = ['h1', '#q', '#count', '#collapse']
+            if width == 1280:
+                selectors.append('#live')
+            boxes = [page.locator(s).bounding_box() for s in selectors]
+            centers = [b['y'] + b['height']/2 for b in boxes]
+            assert max(centers) - min(centers) < 2, boxes
+            assert boxes[1]['width'] < 240 and boxes[3]['x'] + boxes[3]['width'] <= width, boxes
         expect(page.locator('#sessions button').nth(1)).to_contain_text('ops')
         expect(page.locator('#sessions time').first).to_contain_text('ago')
         page.click('#turn-3 .copy_link')

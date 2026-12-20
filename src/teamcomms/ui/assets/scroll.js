@@ -70,9 +70,9 @@
   function status() {
     $('live').setAttribute('aria-pressed', follow);
     $('live').textContent = pending ? 'Live +' + pending : 'Live';
-    $('count').textContent = busy ? 'Loading…' :
-      (rows.length ? rows.length + (query ? ' matches' : ' turns') +
-        (follow ? ' · following' : focus ? ' · context' : '') : 'No matching turns');
+    $('count').textContent = !rows.length && busy ? 'Loading…' :
+      rows.length + (query ? (rows.length === 1 ? ' match' : ' matches') : (rows.length === 1 ? ' turn' : ' turns'));
+    $('count').title = query ? 'Matching turns loaded' : 'Loaded turns, including grouped and filtered turns';
     $('older').hidden = !before;
     $('newer').hidden = !after;
     $('resume').hidden = !focus || !history.state?.search;

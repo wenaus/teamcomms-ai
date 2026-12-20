@@ -12,24 +12,29 @@ __HEAD__
 __NAV__
 <header>
   <div class="toolbar">
-    __BRAND__
-    <h1>Scroll</h1>
-    <button id="back" disabled>← Back</button>
-    <button id="forward" disabled>Forward →</button>
-    <button id="distilled" aria-pressed="true" title="Toggle folding of commentary and routine records">Distilled</button>
-    <button id="live" title="Return to the latest turns">Live</button>
-    <button id="compact" aria-expanded="true" aria-controls="bands" title="Show or hide conversations and links">Less</button>
+    <div class="title-line">
+      __BRAND__
+      <h1>Scroll</h1>
+      <form id="search" role="search">
+        <input type="search" name="q" maxlength="240" id="q" placeholder="Search dialog" aria-label="Search dialog" autocomplete="off">
+        <button>Search</button><button type="button" id="clear">Clear</button>
+      </form>
+      <span id="count" role="status"></span>
+      <button id="collapse">Collapse all</button>
+    </div>
+    <div class="actions">
+      <button id="back" disabled>← Back</button>
+      <button id="forward" disabled>Forward →</button>
+      <button id="distilled" aria-pressed="true" title="Toggle folding of commentary and routine records">Distilled</button>
+      <button id="live" title="Go to the latest turns. Green means new turns scroll into view automatically.">Live</button>
+      <button id="compact" aria-expanded="true" aria-controls="bands" title="Show or hide conversations and links">Less</button>
+      <button id="resume" hidden>Back to results</button>
+    </div>
   </div>
-  <form id="search" role="search">
-    <input type="search" name="q" maxlength="240" id="q" placeholder="Search dialog" aria-label="Search dialog" autocomplete="off">
-    <button>Search</button><button type="button" id="clear">Clear</button>
-  </form>
   <div id="bands">
     <div class="band"><span title="Most recent dialog turn first">Sessions</span><div id="sessions"></div></div>
     <div class="band" id="sources" hidden><span id="links-label" title="Distilled shows links selected by a reader or given a title by the author. Turn Distilled off for all links from loaded turns.">Selected links</span><div id="links"></div></div>
   </div>
-  <div class="status"><span id="count" role="status"></span><button id="resume" hidden>Back to results</button>
-    <button id="collapse">Collapse all</button></div>
   <div id="error" role="alert" hidden></div>
 </header>
 <main tabindex="0" aria-label="Dialog history">

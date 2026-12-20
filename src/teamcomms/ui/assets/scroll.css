@@ -10,7 +10,9 @@ body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: 
 a { color: var(--link); text-decoration: none }
 a:hover { text-decoration: underline }
 header { padding: 8px 12px 5px; border-bottom: 1px solid #535a62; background: #202328; max-height: 52vh; overflow: auto }
-.toolbar, form, .status, .band, .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+.toolbar, .title-line, .actions, form, .band, .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+.toolbar { column-gap: 14px }
+.title-line { min-width: 0; flex-wrap: nowrap; white-space: nowrap }
 h1 { font-size: 15px; margin: 0 4px 0 1px }
 button, input, #links a { font: inherit; background: #292d32; border: 1px solid #454c55; color: inherit;
   border-radius: 4px; padding: 3px 8px; min-height: 26px }
@@ -23,16 +25,15 @@ button:disabled { opacity: .5; cursor: default }
 #live { color: #ffd393 }
 #live[aria-pressed=true] { background: #1d382f; color: var(--mint); border-color: #437961 }
 #live:before { content: "● "; font-size: 10px }
-form { flex-wrap: nowrap; margin-top: 7px }
-input { flex: 1; min-width: 60px; background: #15171a; padding: 5px 9px }
+form { flex-wrap: nowrap; min-width: 0 }
+input { width: 28ch; min-width: 60px; background: #15171a; padding: 3px 8px }
 .band { margin-top: 6px; font-size: 12px; align-items: baseline; flex-wrap: nowrap }
 .band > span { color: var(--muted); min-width: 8ch }
 .band > div { display: flex; gap: 4px; flex-wrap: wrap; max-height: 86px; overflow: auto }
 #sessions time { color: var(--muted); font-size: 11px }
 #links a { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--link) }
-.status { margin-top: 5px; font-size: 11px; color: var(--muted) }
-.status button { border: none; background: none; color: var(--link); min-height: 20px; padding: 0 2px }
-#count { margin-right: auto }
+#count { font-size: 11px; color: var(--muted); margin-left: 4px }
+#resume, #collapse { border: none; background: none; color: var(--link); font-size: 11px; min-height: 20px; padding: 0 2px }
 #error { color: #ffb19a; padding: 5px }
 main { flex: 1; overflow: auto; overflow-anchor: none; overscroll-behavior: contain }
 article { padding: 7px 12px 8px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; cursor: pointer }
@@ -71,10 +72,18 @@ article .meta button.filtered { font-weight: 400; color: var(--muted) }
 #turns > details > summary:hover { color: var(--link) }
 mark { color: #ffdb92; background: #55412d }
 :focus-visible { outline: 2px solid var(--link); outline-offset: -2px }
+@media (max-width: 640px) {
+  header { padding: 6px 8px 4px }
+  .toolbar, .title-line, .actions, form { gap: 4px }
+  .toolbar button { font-size: 12px; padding: 2px 5px }
+  .brand { display: none }
+}
+@media (max-width: 400px) {
+  .title-line { flex-wrap: wrap }
+  form { max-width: calc(100% - 70px) }
+}
 @media (max-width: 480px) {
-  header { padding: 6px 8px 4px } .toolbar { gap: 4px }
-  .toolbar button, form button { font-size: 12px; padding: 2px 5px }
-  .band > span { min-width: auto } .brand { display: none }
+  .band > span { min-width: auto }
   article { padding: 6px 8px }
   #turns > details > summary, .page { padding-left: 11px }
 }
