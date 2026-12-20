@@ -13,7 +13,9 @@ and URL prefix.
 ## Scroll
 
 Open **Scroll** to follow recorded dialog beside a terminal. Select one
-session or choose **All** to interleave sessions. Sessions appear in
+session at a time. Double-click a session to pin it alongside the one you
+select next. Click a pinned session to remove it. **All** clears pins and
+interleaves all sessions. The URL preserves pins. Sessions appear in
 order of their latest visible dialog turn, most recent first. Each shows
 how long ago that turn occurred. Both previews and expanded turns use the
 Entries Markdown renderer. Click a link to open its destination in another

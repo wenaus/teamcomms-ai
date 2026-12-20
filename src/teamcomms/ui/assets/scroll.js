@@ -7,6 +7,8 @@
   let step = history.state?.scrollStep || 0, lastStep = step, saveTimer;
   let reading = null;
   let rows = [], selected = new Set(), names = new Map(), unfolded = new Set();
+  let pinned = new Set();
+  const sessionButtons = new Map();
   let expandAll = false, exceptions = new Set();
   const canCollapse = () => expandAll || exceptions.size > 0 || unfolded.size > 0;
   let before = false, after = false, follow = false, busy = false, epoch = 0, pending = 0;
@@ -24,16 +26,36 @@
     a.rel = 'noopener noreferrer';
     return a;
   };
-  const sessionButton = (text, id) => {
-    const b = node('button', text);
-    const active = id === null ? !selected.size : selected.has(id);
-    b.setAttribute('aria-pressed', active);
-    b.onclick = () => {
-      if (active && selected.size <= 1) return;
-      navigate(address('', query, id === null ? [] : [id]));
-    };
+  function pin(id) {
+    if (id === null || !selected.has(id) || pinned.has(id)) return;
+    pinned.add(id);
+    history.replaceState(history.state, '', address(focus, query, selected, true));
+    sessions();
+  }
+  function sessionButton(text, id) {
+    // Keep the click target in place across the first click's feed refresh.
+    let b = sessionButtons.get(id);
+    if (!b) {
+      b = node('button');
+      sessionButtons.set(id, b);
+      b.onclick = e => {
+        if (e.detail > 1) return;
+        if (id === null) {
+          if (selected.size) navigate(address('', query, []));
+        } else if (pinned.has(id)) {
+          navigate(address('', query, [...selected].filter(s => s !== id)));
+        } else if (!selected.has(id) || selected.size > pinned.size + 1) {
+          if (pinned.size < 30) navigate(address('', query, [...pinned, id]));
+        }
+        if (e.shiftKey) pin(id);
+      };
+      b.ondblclick = () => pin(id);
+    }
+    b.textContent = text;
+    b.setAttribute('aria-pressed', id === null ? !selected.size : selected.has(id));
+    b.classList.toggle('pinned', pinned.has(id));
     return b;
-  };
+  }
   const tail = () => { main.scrollTop = main.scrollHeight; };
   function syncFollow() {
     // scrollTop can be fractional, while the two heights are integers.
@@ -42,7 +64,7 @@
   }
   function address(turn = '', q = '', sessions = selected, save = false) {
     const p = new URLSearchParams();
-    for (const s of sessions) p.append('session', s);
+    for (const s of sessions) p.append(pinned.has(s) ? 'pin' : 'session', s);
     if (q) p.set('q', q);
     if (turn) p.set('turn', turn);
     if (!distilled) p.set('view', 'all');
@@ -111,6 +133,7 @@
       const s = names.get(id) || {name:id,host:''};
       const b = sessionButton(s.name || id.slice(0, 8), id);
       b.title = [s.host, id].filter(Boolean).join(' · ');
+      b.title += pinned.has(id) ? '\nPinned · click to remove' : '\nDouble-click or Shift+Enter to pin';
       if (s.latest) {
         const age = node('time', ago(s.latest));
         age.dataset.stamp = s.latest;
@@ -121,7 +144,11 @@
       }
       items.push(b);
     }
-    $('sessions').replaceChildren(...items);
+    const list = $('sessions');
+    items.forEach((b, index) => {
+      if (list.children[index] !== b) list.insertBefore(b, list.children[index] || null);
+    });
+    while (list.childElementCount > items.length) list.lastElementChild.remove();
   }
   function prepare(row) {
     // Only the shared renderer's sanitized result enters the template.
@@ -503,7 +530,8 @@
     const p = new URLSearchParams(location.search);
     query = p.get('q') || '';
     focus = p.get('turn') || '';
-    selected = new Set(p.getAll('session'));
+    pinned = new Set(p.getAll('pin'));
+    selected = new Set([...pinned, ...p.getAll('session')]);
     distilled = p.get('view') !== 'all';
     compact = p.get('compact') === '1';
     expandAll = p.get('open') === 'all';

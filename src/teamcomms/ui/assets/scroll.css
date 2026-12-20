@@ -35,7 +35,8 @@ input { width: 28ch; min-width: 60px; background: #15171a; padding: 3px 8px }
 .band { margin-top: 6px; font-size: 12px; align-items: baseline; flex-wrap: nowrap }
 .band > span { color: var(--muted); min-width: 8ch }
 .band > div { display: flex; gap: 4px; flex-wrap: wrap; max-height: 86px; overflow: auto }
-#sessions time { color: var(--muted); font-size: 11px }
+#sessions time { color: var(--muted); font-size: 11px; pointer-events: none }
+#sessions .pinned::before { content: '📌 '; font-size: 11px }
 #links a { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--link) }
 #count { font-size: 11px; color: var(--muted); margin-left: 4px }
 #resume { margin-left: calc(var(--section-gap) - 6px) }
