@@ -122,8 +122,16 @@
     if (seconds < 86400) return Math.floor(seconds / 3600) + 'h ago';
     return Math.floor(seconds / 86400) + 'd ago';
   }
+  function ageLabel(stamp, tag = 'span') {
+    const el = node(tag, ago(stamp), 'age');
+    el.dataset.stamp = stamp;
+    return el;
+  }
   function updateAges() {
-    for (const el of $('sessions').querySelectorAll('time')) el.textContent = ago(el.dataset.stamp);
+    for (const el of document.querySelectorAll('#sessions time.age, .meta time > .age')) {
+      const label = ago(el.dataset.stamp);
+      if (el.textContent !== label) el.textContent = label;
+    }
   }
   function sessions() {
     const items = [sessionButton('All', null)];
@@ -135,8 +143,7 @@
       b.title = [s.host, id].filter(Boolean).join(' · ');
       b.title += pinned.has(id) ? '\nPinned · click to remove' : '\nDouble-click or Shift+Enter to pin';
       if (s.latest) {
-        const age = node('time', ago(s.latest));
-        age.dataset.stamp = s.latest;
+        const age = ageLabel(s.latest, 'time');
         const when = new Date(s.latest * 1000);
         age.dateTime = when.toISOString();
         b.title += '\nLast dialog turn ' + when.toLocaleString();
@@ -302,7 +309,11 @@
       meta.title += '\nTurn off Distilled for individual turns and links';
     }
     const date = new Date(row.time * 1000);
-    const stamp = node('time', date.toLocaleString('en-GB', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}));
+    const day = date.toLocaleDateString('en-GB', {day:'numeric',month:'short'});
+    const clock = date.toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit'});
+    const stamp = node('time', day + ' ' + clock);
+    stamp.dateTime = date.toISOString();
+    stamp.append(' (', ageLabel(row.time), ')');
     stamp.title = date.toString();
     top.append(toggle, meta);
     if (filtered) {
