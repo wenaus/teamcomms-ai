@@ -51,7 +51,10 @@ article[aria-current=true] { outline: 1px solid #ffdb92; outline-offset: -1px }
 #session-row { padding-block: 4px }
 .band > span { color: var(--muted); min-width: 8ch }
 .band > div { display: flex; gap: 4px; flex-wrap: wrap; max-height: 86px; overflow: auto }
-#sessions time { color: var(--muted); font-size: 11px; pointer-events: none }
+#sessions time, #people time { color: var(--muted); font-size: 11px; pointer-events: none }
+#people-row { margin-top: 2px }
+#people button { white-space: nowrap }
+#people .via-ai { color: var(--muted); font-size: 11px }
 #sessions .pinned::before {
   content: ''; display: inline-block; width: 12px; height: 15px;
   margin-right: 6px; vertical-align: -3px; transform: rotate(40deg);
@@ -69,6 +72,8 @@ article:hover { background: #22262b }
 article[data-role=human], article[data-role=user] { border-left-color: #62ad90; background: #1b2424 }
 article.expanded { background: #202831; border-left-color: var(--link) }
 .meta { color: var(--muted); font-size: 11.5px; gap: 5px 10px; margin-bottom: 2px }
+.meta time::before { content: '·  ' }
+.meta time::after { content: '  ·' }
 .meta button { font-size: 12px; font-weight: 600; padding: 0; border: none; color: var(--link); background: transparent; min-height: auto }
 [data-role=human] .meta button, [data-role=user] .meta button { color: var(--mint) }
 .meta a, .meta button.copy { font-size: 11px; font-weight: 400; color: var(--link) }

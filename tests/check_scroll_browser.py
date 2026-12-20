@@ -44,7 +44,8 @@ def check():
             sessions = {s:{'name':s, 'latest':max(t['time'] for t in turns if t['session'] == s)}
                         for s in ['analysis','ops']}
             if turns[-1]['session'] == '_teamcomms':
-                sessions['_teamcomms'] = dict(name='TeamComms', kind='teamcomms', latest=turns[-1]['time'])
+                sessions['_teamcomms'] = dict(name='TeamComms', kind='teamcomms', latest=turns[-1]['time'],
+                    people=[dict(name='Operator', via_ai=True, turn='tc', latest=turns[-1]['time'])])
             rendered = scroll.render_turns([dict(t) for t in values[start:end]], QueryParams(url.query))
             route.fulfill(json={'turns':rendered, 'sessions':sessions,
                                 'before':start > 0, 'after':end < len(values)})
@@ -354,14 +355,22 @@ def check():
                           source='TeamComms', time=turns[-1]['time']+1))
         page.goto('https://scroll.test/scroll')
         expect(page.locator('#turn-tc')).to_be_hidden()
+        expect(page.locator('#people-row')).to_be_hidden()
         page.locator('#sessions button').filter(has_text='TeamComms').dblclick()
         expect(page.locator('#turn-tc')).to_be_visible()
         expect(page.locator('#turn-tc .meta')).to_contain_text('→ Recipient')
         expect(page.locator('#turn-tc .meta')).to_contain_text('TeamComms · Tracking')
+        expect(page.locator('#people button')).to_contain_text('Operator via AI')
+        expect(page.locator('#people time')).to_be_visible()
+        assert page.locator('#turn-tc .meta time').evaluate("""el =>
+            ['::before','::after'].every(p => getComputedStyle(el,p).content.includes('·'))""")
         page.locator('#sessions button').filter(has_text='ops').click()
         expect(page.locator('#turn-5')).to_be_visible()
         expect(page.locator('#turn-tc')).to_be_visible()
         assert 'Calibration news' in copy_all()
+        page.click('#people button')
+        expect(page.locator('#turn-tc.expanded')).to_be_visible()
+        assert 'turn=tc' in page.url
         assert page.locator('#session-row').evaluate(
             'el => getComputedStyle(el).paddingBlock') == '4px'
         assert not errors, errors

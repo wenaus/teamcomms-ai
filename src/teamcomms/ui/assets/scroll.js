@@ -207,13 +207,32 @@
   }
   function updateAges() {
     liveStatus();
-    for (const el of document.querySelectorAll('#sessions time.age, .meta time > .age')) {
+    for (const el of document.querySelectorAll('#bands time.age, .meta time > .age')) {
       const label = ago(el.dataset.stamp);
       if (el.textContent !== label) el.textContent = label;
     }
   }
+  function people() {
+    const items = [];
+    for (const id of selected) {
+      for (const person of names.get(id)?.people || []) {
+        const button = node('button', person.name);
+        if (person.via_ai) button.append(node('span', ' via AI', 'via-ai'));
+        const age = ageLabel(person.latest, 'time');
+        const when = new Date(person.latest * 1000);
+        age.dateTime = when.toISOString();
+        button.append(' ', age);
+        button.title = 'Go to last contribution · ' + when.toLocaleString();
+        button.onclick = () => navigate(address(person.turn), Boolean(query));
+        items.push(button);
+      }
+    }
+    $('people-row').hidden = !items.length;
+    $('people').replaceChildren(...items);
+  }
   function sessions() {
     searchScope();
+    people();
     const items = [sessionButton('All', null)];
     const ids = [...new Set([...names.keys(), ...selected])];
     const last = id => names.get(id)?.latest || 0;
@@ -581,6 +600,9 @@
     const params = new URLSearchParams();
     if (!query || !searchAny || watching) {
       for (const s of selected) params.append('session', s);
+    } else {
+      // Any widens the search while leaving the pinned participants in place.
+      for (const s of selected) params.append('people', s);
     }
     if (query && !watching) {
       params.set('q', query);
@@ -617,7 +639,8 @@
         if ((!dir || poll) && (!selected.size || selected.has(id))) latest = Math.max(latest, s.latest || 0);
         const previous = names.get(id);
         if (previous && previous.latest > s.latest) continue;
-        if (!previous || previous.latest !== s.latest || previous.name !== s.name) changed = true;
+        if (!previous || previous.latest !== s.latest || previous.name !== s.name ||
+            JSON.stringify(previous.people) !== JSON.stringify(s.people)) changed = true;
         names.set(id, s);
       }
       if (watching) {
