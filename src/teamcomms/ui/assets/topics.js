@@ -13,6 +13,11 @@ window.scrollTopics = function ({node, link, open, reload, report}) {
   const error = node('div', undefined, 'topic-error');
   error.setAttribute('role', 'alert');
   let current = '', topics = new Map(), all = false, signature = '', dragging = '', busy = false;
+  let listed = [], staged = null;
+  const sessionKey = () => {
+    const p = new URLSearchParams(location.search);
+    return JSON.stringify([...p.getAll('session'), ...p.getAll('pin')].sort());
+  };
   const summary = node('div');
   summary.id = 'topic-summary';
   summary.hidden = true;
@@ -104,6 +109,8 @@ window.scrollTopics = function ({node, link, open, reload, report}) {
       const data = await response.json();
       if (!response.ok) throw Error(data.error || 'Could not update topics.');
       dialog.close();
+      if (action === 'create' && !fields.turn)
+        staged = {id:data.id, sessions:sessionKey()};
       if (action === 'merge' && current === fields.id) open(data.id);
       else if (action === 'discard' && current === fields.id) open('');
       else reload(action === 'remove' && current === fields.id);
@@ -182,13 +189,13 @@ window.scrollTopics = function ({node, link, open, reload, report}) {
   }
   function draw() {
     const list = node('div');
-    const items = [...topics.values()];
-    const active = items.filter(t => t.id !== current && t.latest >= Date.now()/1000 - 86400).slice(0, 8);
-    const filter = topics.get(current);
+    const filter = listed.find(t => t.id === current);
+    const others = listed.filter(t => t.id !== current);
+    const active = others.filter(t => t.latest >= Date.now()/1000 - 86400).slice(0, 8);
     if (filter) list.append(chip(filter, true));
-    for (const t of all ? items : active) if (t.id !== current) list.append(chip(t, false));
-    if (items.length > active.length + Number(!!filter)) list.append(
-      button(all ? 'Active' : 'All (' + items.length + ')', () => { all = !all; draw(); }));
+    for (const t of all ? others : active) list.append(chip(t, false));
+    if (others.length > active.length) list.append(
+      button(all ? 'Active' : 'All (' + listed.length + ')', () => { all = !all; draw(); }));
     list.append(button('+ Topic', () => editor(), 'Create a topic, then drag it onto a turn'));
     band.replaceChildren(node('span', 'Topics'), list);
     band.hidden = false;
@@ -204,12 +211,19 @@ window.scrollTopics = function ({node, link, open, reload, report}) {
       signature = next;
       current = id;
       dataForTopic = id && data.stats ? data : null;
-      topics = new Map(data.items.map(t => [t.id, t]));
+      listed = data.items;
+      topics = new Map([...(data.catalogue || []), ...listed].map(t => [t.id, t]));
+      // Keep a just-created topic draggable until assigned or the reader switches sessions.
+      if (staged && staged.sessions === sessionKey() && topics.has(staged.id) &&
+          !listed.some(t => t.id === staged.id)) {
+        listed = [{...topics.get(staged.id), count:0, latest:Date.now()/1000}, ...listed];
+      } else staged = null;
       draw();
       titleLine();
       showReferences();
     },
     reset() {
+      band.hidden = true;
       summary.hidden = true;
       dataForTopic = null;
       signature = '';

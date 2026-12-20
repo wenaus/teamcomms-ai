@@ -64,7 +64,7 @@
   let subject = '';
   const topicUI = window.scrollTopics?.({
     node, link,
-    open: id => navigate(address('', '', [], false, {topic:id})),
+    open: id => navigate(address('', '', id ? [] : selected, false, {topic:id})),
     reload(reset) {
       if (reset) history.replaceState(history.state, '', address('', query));
       else remember();

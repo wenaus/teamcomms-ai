@@ -138,6 +138,10 @@ def associations(groups, topics, examples):
     """
     phrases = defaultdict(list)
     profiles = {}
+    # A one-word alias can have several senses. Remember specific qualifiers
+    # from rejected uses without blacklisting the word in other contexts.
+    rejected = defaultdict(set)
+    qualifiers = defaultdict(set)
     frequencies = Counter(w for group in groups for w in group.words)
     long_names = set()
     for topic, terms in topics.items():
@@ -149,7 +153,14 @@ def associations(groups, topics, examples):
                     long_names.add(phrase)
         positive, negative = Counter(), set()
         for accepted, text in examples.get(topic, []):
-            (positive if accepted else negative).update(vocabulary(tokens(text)))
+            raw = tokens(text)
+            (positive if accepted else negative).update(vocabulary(raw))
+            if not accepted:
+                rejected[topic].add(text)
+                words = [w.casefold() for w in raw]
+                for left, word in zip(words, words[1:]):
+                    if left in negative and topic in phrases.get(word, ()):
+                        qualifiers[topic, word].add(left)
         if positive:
             profiles[topic] = set(sorted(positive.keys() - negative,
                 key=lambda w: (-positive[w], frequencies[w], w))[:24])
@@ -163,6 +174,19 @@ def associations(groups, topics, examples):
                 group.phrases.update(p for p in long_names if " " + p + " " in body)
         for phrase in sorted(group.phrases & phrases.keys(), key=lambda p: (-len(p), p)):
             for topic in phrases[phrase]:
+                if topic in rejected and ' ' not in phrase:
+                    blocked = qualifiers.get((topic, phrase), ())
+                    # Don't propagate a rejected mention to neighboring turns.
+                    # A separate, unqualified mention can still support a match.
+                    for turn in group.turns:
+                        if turn.text in rejected[topic]:
+                            continue
+                        words = key(turn.text).split()
+                        if any(w == phrase and (i == 0 or words[i-1] not in blocked)
+                               for i, w in enumerate(words)):
+                            break
+                    else:
+                        continue
                 hits.setdefault(topic, phrase)
         for topic, profile in profiles.items():
             shared = profile & group.words

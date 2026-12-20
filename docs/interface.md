@@ -259,3 +259,9 @@ session. New labels require repeated human mentions and corroborating replies.
 Existing names, aliases and distinctive words from accepted examples provide
 matches across sessions. Rejected example words lose their influence. Keep
 explicit decisions, including removals, ahead of any subsequent suggestions.
+
+When sessions are selected, the host limits `topics.items`, turn counts and
+activity times to those sessions before paging or text search. If provided,
+`topics.catalogue` lists all assignable names and IDs for the edit dialog.
+A new topic stays available to drag until it is assigned or the reader switches
+sessions. A topic opened from the row still takes the reader to its full history.
