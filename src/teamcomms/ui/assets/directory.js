@@ -26,11 +26,40 @@ async function directory(api, showError) {
     const status = $('people-status'), list = $('member-list'), nav = $('member-nav');
     const base = location.pathname.replace(/\/people$/, '');
     const title = document.title;
-    let data;
-    try { data = await api('/api/people'); }
-    finally { status.textContent = ''; }
-    const people = data.people;
-    const count = people.filter(p => p.sessions.length).length;
+    const field = $('people-days'), form = $('people-window');
+    const key = 'teamcomms:' + base + ':people-days';
+    let saved;
+    try { saved = localStorage.getItem(key); } catch {}
+    const initial = new URLSearchParams(location.search).get('days') || saved;
+    if (/^[1-9]\d*$/.test(initial)) field.value = initial;
+    let data, people, count, range, request = 0;
+    async function load() {
+      if (!form.reportValidity()) return;
+      const days = field.valueAsNumber;
+      const version = ++request;
+      data = null;
+      list.replaceChildren();
+      nav.hidden = true;
+      $('day-unit').textContent = days === 1 ? 'day' : 'days';
+      status.textContent = 'Loading…';
+      try {
+        const result = await api('/api/people?days=' + days);
+        if (version !== request) return;
+        data = result;
+        people = data.people;
+        count = people.filter(p => p.sessions.length).length;
+        range = 'in the last ' + days + (days === 1 ? ' day' : ' days');
+        try { localStorage.setItem(key, String(days)); } catch {}
+        const url = new URL(location.href);
+        url.searchParams.set('days',days);
+        history.replaceState(history.state,'',url);
+        show();
+      } catch(error) {
+        if (version === request) status.textContent = error.message;
+      }
+    }
+    form.onsubmit = e => { e.preventDefault(); field.blur(); };
+    field.onchange = load;
     const stamp = seconds => new Date(seconds*1000).toLocaleString(undefined,
       {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
     const sessions = p => p.sessions.length === 1 ? '1 session online' : p.sessions.length + ' sessions online';
@@ -42,8 +71,8 @@ async function directory(api, showError) {
       if (!people.length) add(list,'p','No team members to show.');
       const groups = [
         ['Online sessions', p => p.sessions.length],
-        ['Active in the past week', p => !p.sessions.length && latest(p)],
-        ['No online sessions or recent contributions visible to you', p => !p.sessions.length && !latest(p)]
+        ['Active ' + range, p => !p.sessions.length && latest(p)],
+        ['No online sessions or recent contributions', p => !p.sessions.length && !latest(p)]
       ];
       for (const [heading, match] of groups) {
         const group = people.filter(match).sort((a,b)=>latest(b)-latest(a));
@@ -73,7 +102,7 @@ async function directory(api, showError) {
       add(list,'h2',p.name,'person-name');
       if (!p.sessions.length && !p.recent?.length && !p.posts?.length) {
         add(list,'p',data.can_read_dialog
-          ? 'No sessions online. No dialog or Whiteboard posts visible to you in the past 7 days.'
+          ? 'No sessions online. No dialog or Whiteboard posts ' + range + '.'
           : 'No sessions online.');
         return;
       }
@@ -87,8 +116,8 @@ async function directory(api, showError) {
         }
       } else add(list,'p','No sessions online.');
       if (data.can_read_dialog) {
-        add(list,'h3','Dialog · past 7 days','people-group');
-        if (!p.recent?.length) add(list,'p','No recent dialog visible to you.');
+        add(list,'h3','Dialog','people-group');
+        if (!p.recent?.length) add(list,'p','No dialog ' + range + '.');
         for (const item of p.recent || []) {
           const row = add(list,'a','','person-turn');
           row.href = base + '/scroll?turn=' + encodeURIComponent(item.turn);
@@ -98,7 +127,7 @@ async function directory(api, showError) {
         }
       }
       if (p.posts?.length) {
-        add(list,'h3','Whiteboard · past 7 days','people-group');
+        add(list,'h3','Whiteboard','people-group');
         for (const post of p.posts) {
           const row = add(list,'a',post.title || 'Whiteboard item','entry-row');
           row.href = base + '/entries/' + post.id + '?board=tc';
@@ -121,8 +150,8 @@ async function directory(api, showError) {
       } else overview();
       $('workspace').scrollTop = 0;
     }
-    window.addEventListener('hashchange',show);
-    show();
+    window.addEventListener('hashchange', () => { if (data) show(); });
+    await load();
     return;
   }
   if ($('directory-view')) {

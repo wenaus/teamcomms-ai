@@ -21,10 +21,12 @@ authentication and URL prefix.
 
 Choose a name in Dialog or **People** to see that member's online
 sessions and contributions visible to your account. A green dot means a
-session is online. The time beside a name is the age of the last visible
-Dialog contribution this week, including contributions from that member's AI.
-The person view shows up to three recent Dialog excerpts and three active
-Whiteboard posts created in the past seven days. Follow a link to read the
+session is online. Set **Activity in the last [n] days**
+to choose how far back to look. The browser remembers your choice, initially
+seven days. The time beside a name in Dialog shows the latest contribution
+during that period, including contributions from that member's AI.
+The person view shows up to three Dialog excerpts and three active
+Whiteboard posts from the selected period. Follow a link to read the
 original. Private recordings and My board never appear in People. **Sessions**
 also lists bridges and other nonhuman participants.
 

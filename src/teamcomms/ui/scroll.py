@@ -139,9 +139,18 @@ def shared_sources(actor):
     return base, messages
 
 
-def recent_contributions(people, events, messages, *, details=False):
-    """Link each directory member to their last readable contribution this week."""
-    since = timezone.now() - timedelta(days=7)
+def people_since(days):
+    try:
+        if not str(days).isdecimal() or int(days) < 1:
+            raise ValueError
+        return timezone.now() - timedelta(days=int(days))
+    except (ValueError, OverflowError):
+        from teamcomms.service.access import AccessError
+        raise AccessError("Enter a positive whole number of days within the calendar range", 400) from None
+
+
+def recent_contributions(people, events, messages, since, *, details=False):
+    """Find readable contributions in the chosen People window."""
     by_id = {person['id']: person for person in people}
 
     def remember(owner, time, turn, via_ai):
@@ -174,7 +183,7 @@ def recent_contributions(people, events, messages, *, details=False):
         remember(operator or author, stamp, key, kind == 'ai')
 
 
-def people_overview(actor):
+def people_overview(actor, days=7):
     """Small readable previews. Never consult the private store or another inbox."""
     from django.db.models.fields.json import KeyTextTransform
     from django.db.models.functions import Substr
@@ -182,9 +191,10 @@ def people_overview(actor):
     from teamcomms.entries.operations import BOARD_TAG
 
     people = directory_people(actor)
+    since = people_since(days)
     if 'dialog:read' in actor.scopes:
         events, messages = shared_sources(actor)
-        recent_contributions(people, events, messages, details=True)
+        recent_contributions(people, events, messages, since, details=True)
         items = [item for p in people for item in p.get('recent', ())]
         keys = {item['turn'] for item in items}
         previews = dict(events.filter(pk__in=[k for k in keys if k.isdigit()]).values_list(
@@ -198,7 +208,7 @@ def people_overview(actor):
         by_id = {p['id']: p for p in people}
         notes = Entry.objects.filter(team_id=actor.team_id, kind__in=['note','document'],
             state__tags__contains=[BOARD_TAG], state__status='active',
-            created_at__gte=timezone.now()-timedelta(days=7)).order_by('-created_at')
+            created_at__gte=since).order_by('-created_at')
         for pk, author, operator, title, stamp in notes.values_list(
                 'id', 'created_by_id', 'created_by__operator_id', 'state__title', 'created_at'):
             person = by_id.get(str(operator or author))
@@ -329,6 +339,6 @@ def team_feed(actor, params):
     result = dict(turns=render_turns(turns, params), sessions=choices, before=before, after=after)
     if directory:
         people = directory_people(actor)
-        recent_contributions(people, base, messages)
+        recent_contributions(people, base, messages, people_since(params.get('people_days', '7')))
         result['people'] = people
     return result

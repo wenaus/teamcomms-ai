@@ -256,7 +256,7 @@
     const dialog = $('board-editor'), save = $('board-save'), field = $('board-text');
     $('board-heading').textContent = shared ? 'Whiteboard' : 'My board';
     $('board-help').textContent = shared ? 'Review this copy. Everyone on your team can read what you publish.' :
-      'This copy is private. Only you can read it.';
+      'Private';
     $('board-error').textContent = '';
     field.value = text;
     save.textContent = shared ? 'Publish to Whiteboard' : 'Save to My board';
@@ -548,9 +548,9 @@
         const age = ageLabel(person.latest, 'time');
         age.dateTime = new Date(person.latest * 1000).toISOString();
         button.append(' ', age);
-        button.title += '\nLast visible contribution this week' + (person.via_ai ? ' via AI' : '');
+        button.title += '\nLast contribution' + (person.via_ai ? ' via AI' : '');
       } else {
-        button.title += '\nNo visible contributions in the past week';
+        button.title += '\nNo recent dialog';
       }
       return button;
     }));
@@ -984,7 +984,14 @@
     const wholeBoard = poll && !watching && !before && rows.length <= 12 &&
       rows.some(r => r.role === 'note');
     const params = new URLSearchParams();
-    if (period) params.set('period', period.value);
+    if (period) {
+      params.set('period', period.value);
+      try {
+        const base = feed.replace(/\/api\/scroll$/, '');
+        const days = localStorage.getItem('teamcomms:' + base + ':people-days');
+        if (/^[1-9]\d*$/.test(days)) params.set('people_days',days);
+      } catch {}
+    }
     if (!query || !searchAny || watching) {
       for (const s of selected) params.append('session', s);
     }

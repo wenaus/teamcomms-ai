@@ -108,7 +108,8 @@ def routes(browser_csrf_url=None):
 
     async def people(request):
         try:
-            return JSONResponse(await invoke(scroll.people_overview), headers=SECURITY_HEADERS)
+            days = request.query_params.get('days', '7')
+            return JSONResponse(await invoke(scroll.people_overview, days), headers=SECURITY_HEADERS)
         except AccessError as error:
             return JSONResponse({'error': str(error)}, status_code=error.status)
 

@@ -128,6 +128,10 @@ def exercise(root):
         assert 'private question' not in json.dumps(overview) and 'Only Alice' not in json.dumps(overview)
         alice = next(p for p in overview['people'] if p['name']=='Alice')
         assert alice['posts'][0]['title']=='Public' and not alice.get('recent')
+        from unittest.mock import patch
+        with patch.object(timezone, 'now', return_value=timezone.now()+timedelta(days=12)):
+            assert 'Public' not in json.dumps(request('GET','people?days=7','b'))
+            assert 'Public' in json.dumps(request('GET','people?days=30','b'))
         assert request('GET','my-board?id='+key)['content']=='Only Alice'
         assert len(request('GET','entries?tag=scroll-board','b')['entries'])==1
         print('PASS: private recording, session grouping, board ownership and reviewed Whiteboard copy')
@@ -160,10 +164,14 @@ def browser_check(http, key):
         page.locator('#member-nav a',has_text='Bob').click()
         expect(page.locator('.person-name')).to_have_text('Bob')
         expect(page.locator('#member-list')).to_contain_text('Codex on test')
-        expect(page.locator('#member-list')).to_contain_text('No recent dialog visible to you.')
+        expect(page.locator('#member-list')).to_contain_text('No dialog in the last 7 days.')
+        page.fill('#people-days','30')
+        page.press('#people-days','Enter')
+        expect(page.locator('#member-list')).to_contain_text('No dialog in the last 30 days.')
         page.get_by_text('All people',exact=True).click()
         page.locator('#member-list a',has_text='Alice').click()
         expect(page.locator('.person-name')).to_have_text('Alice')
+        expect(page.locator('#people-days')).to_have_value('30')
         expect(page.locator('#member-list')).not_to_contain_text('private reply')
         page.get_by_text('Back to Dialog',exact=True).click()
         expect(page.locator('#turns')).to_contain_text('private reply')

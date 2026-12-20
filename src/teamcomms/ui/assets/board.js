@@ -126,16 +126,15 @@ async function personalBoard({api,prefix,identity,showError,render,id}) {
   };
   $('board-new').href = home + '?new=1';
   $('board-new').hidden = false;
-  $('board-team').textContent = 'Private · only you';
+  $('board-team').textContent = 'Private';
   const form = $('board-create'), submit = $('board-save');
   const title = $('board-title'), text = $('board-text');
   function compose(note, copy=false) {
     $('board-new').hidden = true;
     actions.hidden = $('board-item').hidden = true;
     form.hidden = false;
-    $('board-audience').textContent = copy
-      ? 'Review this copy for everyone on ' + identity.team_name + '. Your original will stay private.'
-      : 'Only you can read this note.';
+    $('board-audience').hidden = !copy;
+    if (copy) $('board-audience').textContent = 'Review this copy for everyone on ' + identity.team_name + '. Your original will stay private.';
     submit.textContent = copy ? 'Publish copy to Whiteboard' : 'Save to My board';
     title.value = note?.title || '';
     text.value = note?.content || '';
@@ -191,7 +190,9 @@ async function personalBoard({api,prefix,identity,showError,render,id}) {
   input.setAttribute('aria-label',input.placeholder);
   input.value = params.get('q') || '';
   search.append(input);
-  actions.append(search);
+  search.id = 'my-board-search';
+  $('board-new').before(search);
+  actions.hidden = true;
   const more = $('board-more');
   let offset = 0;
   async function load() {

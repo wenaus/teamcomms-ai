@@ -45,6 +45,9 @@ small, #entry-label, #board-team, #session-count, .metadata, .title-label { colo
 .filters input[type=search] { width:30ch }
 .filters a.primary { margin-left:8px }
 #board-home { color:inherit }
+#team-board .filters:has(#my-board-search) { position:sticky }
+#team-board .filters:has(#my-board-search) h1 { width:auto }
+#my-board-search { max-width:calc(100% - 12ch) }
 .entry-row, .session, .dialog-record, .capcom-card {
   display:block; padding:8px 10px; border-bottom:1px solid var(--line);
   border-left:2px solid transparent; scroll-margin-top:5rem;
@@ -102,6 +105,7 @@ pre { padding:12px; overflow:auto; tab-size:2 }
   .toolbar { gap:4px }
 }
 
+#people-days { width:8ch; padding:2px 4px; text-align:right }
 #member-nav { display:flex; gap:4px 8px; flex-wrap:wrap; margin:10px 0 16px }
 #member-nav a { padding:3px 6px; border:1px solid transparent; border-radius:4px }
 #member-nav a[aria-current] { color:var(--fg); background:var(--selected); border-color:var(--accent) }
