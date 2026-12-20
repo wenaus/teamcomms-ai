@@ -217,7 +217,6 @@
     for (const id of selected) {
       for (const person of names.get(id)?.people || []) {
         const button = node('button', person.name);
-        if (person.via_ai) button.append(node('span', ' via AI', 'via-ai'));
         const age = ageLabel(person.latest, 'time');
         const when = new Date(person.latest * 1000);
         age.dateTime = when.toISOString();

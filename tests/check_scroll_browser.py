@@ -360,7 +360,9 @@ def check():
         expect(page.locator('#turn-tc')).to_be_visible()
         expect(page.locator('#turn-tc .meta')).to_contain_text('→ Recipient')
         expect(page.locator('#turn-tc .meta')).to_contain_text('TeamComms · Tracking')
-        expect(page.locator('#people button')).to_contain_text('Operator via AI')
+        expect(page.locator('#people-row > span')).to_have_text('People last week')
+        expect(page.locator('#people button')).to_contain_text('Operator')
+        expect(page.locator('#people button')).not_to_contain_text('via AI')
         expect(page.locator('#people time')).to_be_visible()
         assert page.locator('#turn-tc .meta time').evaluate("""el =>
             ['::before','::after'].every(p => getComputedStyle(el,p).content.includes('·'))""")
