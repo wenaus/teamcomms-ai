@@ -24,10 +24,14 @@
     a.rel = 'noopener noreferrer';
     return a;
   };
-  const button = (text, fn, active) => {
+  const sessionButton = (text, id) => {
     const b = node('button', text);
+    const active = id === null ? !selected.size : selected.has(id);
     b.setAttribute('aria-pressed', active);
-    b.onclick = fn;
+    b.onclick = () => {
+      if (active && selected.size <= 1) return;
+      navigate(address('', query, id === null ? [] : [id]));
+    };
     return b;
   };
   const tail = () => { main.scrollTop = main.scrollHeight; };
@@ -100,18 +104,12 @@
     for (const el of $('sessions').querySelectorAll('time')) el.textContent = ago(el.dataset.stamp);
   }
   function sessions() {
-    const items = [button('All', () => navigate(address('', query, [])), !selected.size)];
+    const items = [sessionButton('All', null)];
     const ids = [...new Set([...names.keys(), ...selected])];
     const last = id => names.get(id)?.latest || 0;
     for (const id of ids.sort((a,b) => last(b) - last(a))) {
       const s = names.get(id) || {name:id,host:''};
-      const b = button(s.name || id.slice(0, 8), () => {
-        if (!selected.has(id) && selected.size === 30) return;
-        const next = new Set(selected);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        navigate(address('', query, next));
-      }, selected.has(id));
+      const b = sessionButton(s.name || id.slice(0, 8), id);
       b.title = [s.host, id].filter(Boolean).join(' · ');
       if (s.latest) {
         const age = node('time', ago(s.latest));
