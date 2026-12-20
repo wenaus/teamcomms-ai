@@ -20,6 +20,7 @@ from teamcomms.service.operations import whoami
 from teamcomms.service.dispatch import invoke
 from .rendering import render_body
 from . import scroll, shell
+from teamcomms.dialog import personal
 
 ROOT = Path(__file__).parent
 SECURITY_HEADERS = {
@@ -50,6 +51,12 @@ def routes(browser_csrf_url=None):
                 or any(p in {'.', '..'} for p in browser_csrf_url.split('/'))):
             raise ValueError('browser_csrf_url must be a same-origin absolute path')
 
+    def headers(private):
+        if not private:
+            return SECURITY_HEADERS
+        return {**SECURITY_HEADERS, 'Content-Security-Policy':
+                SECURITY_HEADERS['Content-Security-Policy'].replace("img-src 'self' https: data:", "img-src data:")}
+
     async def page(request):
         try:
             path = request.url.path.removeprefix(request.scope.get('root_path', ''))
@@ -58,13 +65,19 @@ def routes(browser_csrf_url=None):
                 return await dialog_scroll(request)
             scope = {'capcom': 'capcom:read', 'inflight': 'inflight:read', 'dialog': 'dialog:read',
                      'people': 'directory:read', 'sessions': 'directory:read'}.get(path.strip('/').split('/')[0], 'entries:read')
-            actor.require(scope)
+            if path.startswith('/my-board') or path == '/recording':
+                if not personal.interactive(actor):
+                    raise AccessError('Open this page in your signed-in human account')
+                if path == '/recording':
+                    actor.require('dialog:read')
+            else:
+                actor.require(scope)
             prefix = request.scope.get('root_path', '').rstrip('/')
             settings = {'prefix': prefix, 'csrf_url': browser_csrf_url}
             if current_authentication.get(None) is not None:
                 settings['identity'] = await invoke(whoami)
             config = escape(json.dumps(settings), quote=True)
-            return HTMLResponse(shell.page(prefix, path, request.query_params, config), headers=SECURITY_HEADERS)
+            return HTMLResponse(shell.page(prefix, path, request.query_params, config), headers=headers(path.startswith('/my-board')))
         except AccessError as error:
             return JSONResponse({'error': str(error)}, status_code=error.status)
 
@@ -78,9 +91,18 @@ def routes(browser_csrf_url=None):
         try:
             current_principal.get().require("dialog:read")
             prefix = request.scope.get("root_path", "").rstrip("/")
+            safe = escape(prefix, quote=True)
+            controls = ('<select id="period" aria-label="Sessions to show"><option value="active">Active</option>'
+                        '<option value="week">Past week</option></select>')
+            links = f'<a href="{safe}/dialog">Recent events</a>'
+            if personal.interactive(current_principal.get()):
+                links += f' <a href="{safe}/recording">Private recording</a>'
+                config = escape(json.dumps({'prefix': prefix, 'csrf_url': browser_csrf_url}), quote=True)
+                links += f'<meta name="teamcomms-config" content="{config}">'
             return HTMLResponse(scroll.page(feed=prefix + "/api/scroll", assets=prefix + "/assets",
-                                           title="TeamComms", navigation_html=shell.menu(prefix, "Scroll"),
-                                           head_html="<style>" + (ROOT / "assets/menu.css").read_text() + "</style>"), headers=SECURITY_HEADERS)
+                                           title="TeamComms", heading="Dialog", tools_html=controls,
+                                           navigation_html=shell.menu(prefix, "Dialog", controls=links),
+                                           head_html="<style>" + (ROOT / "assets/menu.css").read_text() + "</style>"), headers=headers(personal.enabled()))
         except AccessError as error:
             return JSONResponse({"error": str(error)}, status_code=error.status)
 
@@ -149,7 +171,8 @@ def routes(browser_csrf_url=None):
 
     return [Route('/', page), Route('/entries', page), Route('/entries/{entry_id:uuid}', page), Route('/pouch', page),
             Route('/capcom', page), Route('/capcom/{topic_id:uuid}', page), Route('/inflight', page), Route('/inflight/{entry_id:uuid}', page), Route('/sessions', page), Route('/dialog', page),
-            Route('/people', page), Route('/api/people', people),
+            Route('/my-board', page), Route('/my-board/{note_id:uuid}', page),
+            Route('/recording', page), Route('/people', page), Route('/api/people', people),
             Route('/scroll', dialog_scroll), Route('/api/scroll', scroll_feed),
             Route('/dialog/sharing/{session_id:uuid}', sharing_page),
             Route('/api/entries/render', render, methods=['POST']),

@@ -11,6 +11,17 @@ async function directory(api, showError) {
   };
   const join = parts => parts.filter(Boolean).join(' · ');
   const time = stamp => stamp && new Date(stamp).toLocaleString();
+  if ($('recording-view')) {
+    const {sessions} = await api('/api/personal/sessions');
+    const list = $('recording-list');
+    for (const session of sessions) {
+      const row = add(list, 'a', join([session.name, session.host, session.client]), 'entry-row');
+      row.href = location.pathname.replace(/recording$/, 'dialog/sharing/') + session.id;
+      add(row, 'small', join([session.recording ? 'Enabled' : 'Off', session.online ? 'Online' : 'Offline']));
+    }
+    if (!sessions.length) add(list,'p','You have no online sessions or enabled recordings.');
+    return;
+  }
   if ($('people-view')) {
     const {people} = await api('/api/people');
     const count = people.filter(p => p.sessions.length).length;

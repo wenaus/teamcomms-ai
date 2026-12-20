@@ -22,12 +22,13 @@ def render_turns(turns, params):
     return turns
 
 
-def page(*, feed, assets, title, home=None, head_html='', navigation_html=''):
+def page(*, feed, assets, title, home=None, head_html='', navigation_html='', heading='Scroll', tools_html=''):
     """Hosts can supply trusted templates for their own head and navigation."""
     html = (ROOT / 'scroll.html').read_text()
     brand = f'<a href="{escape(home)}" class="brand">{escape(title)}</a>' if home else ''
     for key, value in [('FEED', feed), ('ASSETS', assets), ('TITLE', title)]:
         html = html.replace('__' + key + '__', escape(value, quote=True))
+    html = html.replace('__HEADING__', escape(heading)).replace('__TOOLS__', tools_html)
     return html.replace('__BRAND__', brand).replace('__HEAD__', head_html).replace('__NAV__', navigation_html)
 
 
@@ -51,8 +52,9 @@ def search_since(params):
         raise ValueError('Days back is out of range') from exc
 
 
-def window(rows, params, *, timestamp=None, additional=None, key="pk"):
+def window(rows, params, *, timestamp=None, additional=None, key="pk", private=None):
     """Page by source ID, or (turn time, ID). Never seek via an unfiltered row."""
+    sources = [qs for qs in (rows, additional, private) if qs is not None]
     cursors = [(k, params[k]) for k in ('before', 'after', 'turn') if params.get(k)]
     if len(cursors) > 1:
         raise ValueError('Choose a single cursor')
@@ -72,20 +74,18 @@ def window(rows, params, *, timestamp=None, additional=None, key="pk"):
         return list(qs.order_by(*(desc if op == 'lt' else fields))[:limit + 1])
 
     def side(op, limit):
-        batch = fetch(rows, op, limit)
-        if additional is not None:
-            # Disjoint sources can use different partial indexes. Merge only
-            # the requested page from each, with the same cursor and tie break.
-            batch.extend(fetch(additional, op, limit))
+        batch = [row for qs in sources for row in fetch(qs, op, limit)]
+        if len(sources) > 1:
             batch.sort(key=lambda row: tuple(getattr(row, f) for f in fields), reverse=op == 'lt')
         return batch[:limit], len(batch) > limit
 
     if cursor:
         if len(cursor) > 80:
             raise ValueError('Invalid turn')
-        pivot = rows.filter(**{key: cursor}).first()
-        if pivot is None and additional is not None:
-            pivot = additional.filter(**{key: cursor}).first()
+        for qs in sources:
+            pivot = qs.filter(**{key: cursor}).first()
+            if pivot is not None:
+                break
         if pivot is None:
             raise ValueError('Turn unavailable in this selection')
     if direction == 'turn':
@@ -144,7 +144,9 @@ def team_feed(actor, params):
     from uuid import UUID
     from django.db.models import F, TextField, Value
     from django.db.models.functions import Cast, Concat
-    from teamcomms.comms.models import Message
+    from teamcomms.comms.models import Message, Delivery
+    from teamcomms.comms.directory import sessions as directory_sessions, online
+    from teamcomms.dialog import personal
     from teamcomms.comms.operations import visible_messages
     from teamcomms.dialog.operations import visible_events
 
@@ -160,46 +162,109 @@ def team_feed(actor, params):
         messages = visible_messages(actor).exclude(pk__in=recorded)
     messages = messages.annotate(stamp=F('created_at'),
         scroll_id=Concat(Value('m-'), Cast('pk', TextField()), output_field=TextField()))
+    directory = 'directory:read' in actor.scopes
+    cutoff = timezone.now() - timedelta(days=7)
+    private = None
+    if personal.interactive(actor):
+        private = personal.Turn.mine(actor).annotate(scroll_id=Concat(
+            Value('p-'), Cast('pk', TextField()), output_field=TextField()))
+    candidates = directory_sessions(actor)
+    live = set(online(candidates).values_list('pk', flat=True)) if directory else set()
+    available = set(live)
+    if directory and params.get('period') == 'week':
+        available.update(candidates.filter(membership__active=True,
+            last_active_at__gte=cutoff).values_list('pk', flat=True))
+        available.update(base.filter(occurred_at__gte=cutoff).values_list('session_id', flat=True))
+        if private is not None:
+            available.update(private.filter(occurred__gte=cutoff).values_list('session', flat=True))
+    # One chip per named conversation, even across client restarts. Keep
+    # account and host in the key. A prior session UUID still opens its group.
+    groups = {}
+    by_id = {}
+    if directory:
+        for entry in candidates.order_by('-last_active_at').values_list('id', 'membership_id', 'host', 'name'):
+            sid, *group = entry
+            if not group[-1]:
+                group.append(sid)
+            by_id[sid] = groups.setdefault(tuple(group), [])
+            by_id[sid].append(sid)
+    keys = {}
+    representatives = set()
+    for group in groups.values():
+        chosen = next((s for s in group if s in selected), None)
+        active = next((s for s in group if s in live), None)
+        representative = chosen or active or group[0]
+        if chosen:
+            selected.update(group)
+        if any(s in available for s in group):
+            representatives.add(representative)
+        keys.update(dict.fromkeys(group, representative))
     rows = base.select_related('session')
     mail = messages.select_related('sender_session')
     if sessions:
         rows = rows.filter(session_id__in=selected)
+        if private is not None:
+            private = private.filter(session__in=selected)
         if '_messages' not in sessions:
-            mail = mail.none()
+            received = Delivery.objects.filter(session_id__in=selected,
+                session__membership__participant_id=actor.participant_id).values('message_id')
+            mail = mail.filter(Q(sender_session_id__in=selected) | Q(pk__in=received))
     if q:
         rows = rows.filter(content__icontains=q)
         mail = mail.filter(envelope__content__icontains=q)
+        if private is not None:
+            private = private.filter(content__icontains=q)
         if since := search_since(params):
             rows = rows.filter(occurred_at__gte=since)
             mail = mail.filter(created_at__gte=since)
-    batch, before, after = window(rows, params, timestamp='stamp', key='scroll_id', additional=mail)
-    recent = base.order_by('-occurred_at').values('session_id')[:240]
-    included = {r.session_id for r in batch if not isinstance(r, Message)} | selected
-    activity = base.filter(Q(session_id__in=recent) | Q(session_id__in=included)).order_by()
-    directory = 'directory:read' in actor.scopes
-    fields = ['session_id', 'session__name', 'session__host', 'session__client']
-    operator = 'session__membership__participant__operator__name'
-    participant = 'session__membership__participant__name'
+            if private is not None:
+                private = private.filter(occurred__gte=since)
+    elif not any(params.get(key) for key in ('turn', 'before', 'after')) and not sessions:
+        # The landing view is recent. Search and direct links still reach historical turns.
+        rows = rows.filter(occurred_at__gte=cutoff)
+        mail = mail.filter(created_at__gte=cutoff)
+        if private is not None:
+            private = private.filter(occurred__gte=cutoff)
+    batch, before, after = window(rows, params, timestamp='stamp', key='scroll_id',
+                                  additional=mail, private=private)
+    included = {r.session_id for r in batch if not isinstance(r, (Message, personal.Turn))}
+    included.update(r.session for r in batch if isinstance(r, personal.Turn))
+    ids = representatives | {keys.get(i, i) for i in included}
     if directory:
-        fields += [operator, participant]
+        ids.update(keys[i] for i in selected if i in keys)
+    members = {member for sid in ids for member in by_id.get(sid, [sid])}
+    latest = dict(base.filter(session_id__in=members).values_list('session_id').annotate(last=Max('occurred_at')))
+    if private is not None:
+        for sid, stamp in private.filter(session__in=members).values_list('session').annotate(last=Max('occurred')):
+            latest[sid] = max(latest.get(sid, stamp), stamp)
     choices = {}
-    for item in activity.values(*fields).annotate(latest=Max('occurred_at')):
-        owner = item.get(operator) or item.get(participant)
-        choices[str(item['session_id'])] = dict(name=item['session__name'], host=item['session__host'],
-            owner=owner, client=item['session__client'], latest=item['latest'].timestamp())
+    for s in candidates.filter(pk__in=ids).select_related('membership__participant__operator'):
+        person = s.membership.participant
+        owner = (person.operator or person).name if directory else None
+        group = by_id.get(s.id, [s.id])
+        choices[str(s.id)] = dict(name=s.name, host=s.host, owner=owner, client=s.client,
+            online=any(i in live for i in group), listed=s.id in representatives,
+            latest=max((latest[i].timestamp() for i in group if i in latest), default=0))
     last_message = messages.aggregate(last=Max('created_at'))['last']
-    if last_message:
-        choices['_messages'] = dict(name='Messages', latest=last_message.timestamp())
+    if last_message and (last_message >= cutoff or '_messages' in sessions or any(isinstance(r, Message) for r in batch)):
+        choices['_messages'] = dict(name='Messages', latest=last_message.timestamp(), listed=True)
     turns = []
     for row in batch:
-        if isinstance(row, Message):
+        if isinstance(row, personal.Turn):
+            sid = str(keys.get(row.session, row.session))
+            info = choices.get(sid, {})
+            turns.append(dict(id=row.scroll_id, time=row.occurred.timestamp(), session=sid,
+                role=row.role, phase=row.phase, source='Private', private=True, ai_peer=False,
+                speaker='You' if row.role == 'human' else info.get('client', 'Assistant'),
+                client=info.get('client', ''), text=row.content))
+        elif isinstance(row, Message):
             turns.append(dict(id=row.scroll_id, time=row.created_at.timestamp(), session='_messages',
                 ai_peer=row.author_snapshot.get('kind') == 'ai', role='peer', phase='',
                 speaker=row.author_snapshot['name'], source=row.author_snapshot.get('session_name'),
                 topic=row.envelope.get('topic'), text=row.envelope['content'],
                 client=row.sender_session.client if row.sender_session else ''))
         else:
-            turns.append(dict(id=str(row.pk), time=row.occurred_at.timestamp(), session=str(row.session_id),
+            turns.append(dict(id=str(row.pk), time=row.occurred_at.timestamp(), session=str(keys.get(row.session_id, row.session_id)),
                 ai_peer=row.role == 'peer' and row.attribution.get('kind') == 'ai',
                 role=row.role, phase=row.phase, speaker=row.attribution.get('name') or row.role,
                 text=row.content, client=row.session.client))

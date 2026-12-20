@@ -1,13 +1,13 @@
 # Browser interface
 
-The TeamComms home page opens **Scroll** for readers with Dialog access.
-It uses the same viewer as TJAI. **All** combines shared dialog with messages
+The TeamComms home page opens **Dialog** for readers with Dialog access.
+It uses the same viewer as TJAI. **All** combines your private recordings, shared dialog and messages
 the signed-in participant sent or received. A human login does not inherit
 an AI participant's inbox. A message already present in a transcript appears
 there once, with its original transcript link. The **Messages** filter shows
-the additional messages. Reading Scroll leaves delivery receipts unchanged.
-The menu also opens **People**, **Whiteboard**, **Capcom**, **Entries**, **Sessions**,
-**Dialog** and the **Notify LLM** guide. The guide at `/?guide=notify` also
+the additional messages. Reading Dialog leaves delivery receipts unchanged.
+The menu also opens **People**, **My board**, **Whiteboard**, **Capcom**, **Entries**, **Sessions**,
+and the **Notify LLM** guide. **Recent events** opens the shared event log. The guide at `/?guide=notify` also
 serves as the landing page for Entries readers without Dialog access.
 
 Open an entry or topic to read it at full width. The link above it returns
@@ -17,7 +17,7 @@ its own scripts, so browsing lists does not load the document editor.
 at `/pouch` and `/inflight`. All pages and assets use the installation's
 authentication and URL prefix.
 
-## Scroll
+## Dialog
 
 **People** lists the team's human members. A green dot means at least one
 session is online for that member. A time beside the name links to their
@@ -27,12 +27,16 @@ contribution the name opens that person's directory listing. Open **People**
 in the menu for session names and hosts. **Sessions** includes bridges and
 other nonhuman participants too.
 
-**Earlier sessions** reveals sessions whose most recent shared turn is
-over a week old. Registering a session does not publish its transcript.
-The time shown on a turn is its original time. Scroll pages by recording
-time so late arrivals can be found after the previous cursor.
+**Active** lists online sessions. **Past week** adds recent sessions even
+when offline. A reused name under the same account on the same host opens
+one conversation across restarts. A name used by a different member opens a
+separate conversation. Registering does not publish a transcript.
 
-Open **Scroll** to follow recorded dialog beside a terminal. Select one
+The initial timeline shows the past week. Use search with days set to zero
+or a saved link for older material. A turn displays its original time.
+Dialog pages by recording time so that late arrivals remain reachable.
+
+Open **Dialog** to follow recorded dialog beside a terminal. Select one
 session at a time. Double-click a session to pin it alongside the one you
 select next. Click a pinned session to remove it. **All** clears pins and
 interleaves all sessions. The URL preserves pins. Sessions appear in
@@ -73,21 +77,21 @@ last 24 hours. Enter the number of days back beside **Search**, or use **0**
 for all history. The window applies only to search. Results start at the
 newest match. Use **↑** for older matching turns and **↓** for newer ones.
 **copy_text** copies the full source text, including
-Markdown. **copy_scrollpoint** copies a URL to the turn in context. When the
+Markdown. **Copy link** copies a URL to the turn in context. When the
 host supplies an entry URL, **copy_link** copies it. Scroll toward either
 end to load more turns. Scrolling up pauses
 automatic scrolling. Returning to the bottom of the list resumes it.
 At the bottom, **Live** is green. While you read earlier dialog or search,
 the same button shows how long ago the latest turn arrived in the selected
 sessions. A yellow **+2** means two new turns have arrived. Click the button
-to return to live and clear the count. Scroll checks every five seconds
+to return to live and clear the count. Dialog checks every five seconds
 while the page is visible.
 
 Click **Back** or **Forward** to move one step in browser history. Hold
 either button to choose a destination, nearest first. Each label identifies
 the session and whether you were live, reading earlier dialog or searching.
 Search labels include the query and time window. When the browser hides
-earlier URLs, Scroll keeps new labels in the tab's session storage.
+earlier URLs, Dialog keeps new labels in the tab's session storage.
 With the button
 focused, press **↓** to open the list and **Esc** to dismiss it.
 A trip to **Live**, a session
@@ -100,7 +104,21 @@ Both `/scroll` and `/api/scroll` require `dialog:read`. Session choices, search
 and turn links use the same visibility rules as Dialog. The shared browser can
 also read a host application's own authenticated feed.
 
-## Whiteboards
+## My board and Whiteboard
+
+In the dev installation every signed-in person has **My board** without
+enabling recording. Use **New item**, or choose **Save to My board** on a
+Dialog turn. Notes are private and searchable from My board. They never
+enter shared Entries. **Copy to Whiteboard** opens a draft. Edit or cancel
+it, or publish the copy for the entire team. Only the reviewed text and
+title go to Whiteboard. Editing or deleting either copy leaves the other
+alone. A Dialog turn can also be copied directly to Whiteboard for review.
+
+**Private recording** lets a person opt in for individual sessions. Both
+sides of a conversation stay private. See [Dialog](dialog.md) for the
+connector and storage requirements.
+
+## Whiteboards in personal TJAI
 
 In Scroll, select a board to see its name, **New item**, entry count and the
 age of the latest entry. The name opens the full board. A turn’s **☰**

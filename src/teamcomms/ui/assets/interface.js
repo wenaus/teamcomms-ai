@@ -48,6 +48,12 @@
         katex.render(text.slice(2,-2),el,{displayMode:display,throwOnError:false,trust:false});
       });
   }
+  const mine=location.pathname.slice(prefix.length).match(/^\/my-board(?:\/([0-9a-f-]{36}))?$/);
+  if (mine) {
+    try { await personalBoard({api,prefix,identity,showError,render,id:mine[1]}); }
+    catch(e) { showError(e.message); }
+    return;
+  }
   const boardPath=location.pathname.slice(prefix.length).match(/^\/entries(?:\/([0-9a-f-]{36}))?$/);
   if(boardPath && new URLSearchParams(location.search).get('board')==='tc') {
     try { await teamBoard({api,prefix,identity,showError,render,itemId:boardPath[1]}); }
@@ -55,7 +61,7 @@
     return;
   }
   if(location.pathname.slice(prefix.length).startsWith('/capcom')){try{await new TeamCommsCapcom(prefix,api,identity,showError).start();}catch(e){showError(e.message);}return;}
-  if ($('directory-view') || $('dialog-view') || $('people-view')) {
+  if ($('recording-view') || $('directory-view') || $('dialog-view') || $('people-view')) {
     try { await directory(api, showError); } catch(e) { showError(e.message); }
     return;
   }

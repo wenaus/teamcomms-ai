@@ -7,3 +7,6 @@
 #tc-menu #identity { font-size:12px; margin-left:auto; color:#bbb }
 #tc-menu label { color:#bbb }
 #tc-menu select { padding:0 3px; color:#ddd; background:#222; border-color:#555; font-size:12px }
+
+#tc-menu nav + a { margin-left:auto; font-size:12px }
+#tc-menu nav + a + a { font-size:12px }

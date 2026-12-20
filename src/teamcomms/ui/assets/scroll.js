@@ -101,6 +101,7 @@
   function address(turn = '', q = '', sessions = selected, save = false, options = {}) {
     const {windowDays = days, any = searchAny, from = save ? returnTo : '', pins = pinned} = options;
     const p = new URLSearchParams();
+    if (period?.value === 'week') p.set('period', 'week');
     for (const s of sessions) p.append(pins.has(s) ? 'pin' : 'session', s);
     if (from) p.set('from', from);
     if (any && p.size && (q || save)) p.set('scope', 'any');
@@ -233,6 +234,46 @@
     }));
   }
   const boards = document.querySelector('meta[name="scroll-board"]');
+  const tc = JSON.parse(document.querySelector('meta[name="teamcomms-config"]')?.content || 'null');
+  async function saveCopy(shared, text, key) {
+    const csrf = await fetch(tc.csrf_url, {cache:'no-store', redirect:'error'});
+    if (!csrf.ok) throw Error('Sign in again to save a copy.');
+    const {header_name, token} = await csrf.json();
+    if (!/^X-[A-Za-z0-9-]+$/.test(header_name) || typeof token !== 'string') throw Error('Browser verification failed.');
+    const title = text.trim().split('\n')[0].slice(0,96);
+    const data = shared ? {kind:'note',slug:'board-'+key,state:{title,content:text,tags:['scroll-board']}} :
+      {action:'create',id:key,title,content:text};
+    const response = await fetch(tc.prefix + (shared ? '/api/entries' : '/api/my-board'),{
+      method:'POST',redirect:'error',headers:{'Content-Type':'application/json',[header_name]:token},
+      body:JSON.stringify(data)
+    });
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || 'Unable to save copy.');
+    const target = shared ? '/entries/' + result.entry_id + '?board=tc' : '/my-board/' + result.id;
+    boardResult(shared ? 'Published to Whiteboard' : 'Saved to My board', link('Open',tc.prefix + target));
+  }
+  function copyTurn(text, shared) {
+    const dialog = $('board-editor'), save = $('board-save'), field = $('board-text');
+    $('board-heading').textContent = shared ? 'Whiteboard' : 'My board';
+    $('board-help').textContent = shared ? 'Review this copy. Everyone on your team can read what you publish.' :
+      'This copy is private. Only you can read it.';
+    $('board-error').textContent = '';
+    field.value = text;
+    save.textContent = shared ? 'Publish to Whiteboard' : 'Save to My board';
+    const key = crypto.randomUUID();
+    $('board-cancel').onclick = () => dialog.close();
+    dialog.onclose = () => { field.value = ''; };
+    $('board-form').onsubmit = async event => {
+      event.preventDefault();
+      if (save.disabled || !field.value.trim()) return;
+      save.disabled = true;
+      try { await saveCopy(shared, field.value, key); dialog.close(); }
+      catch (error) { $('board-error').textContent = error.message; }
+      finally { save.disabled = false; }
+    };
+    dialog.showModal();
+    field.focus();
+  }
   // Keep the highlight for this visit. Only acknowledge visible items after
   // the reader has had time to see them, even when several streams are pinned.
   const seenThisVisit = new Map();
@@ -353,7 +394,14 @@
     boardOpener = button;
     button.setAttribute('aria-expanded', 'true');
     menu.replaceChildren();
-    for (const [id, s] of destinations()) {
+    if (tc) {
+      for (const [label, shared] of [['Save to My board…', false], ['Copy to Whiteboard…', true]]) {
+        const action = node('button',label);
+        action.onclick = () => { closeBoardMenu(); copyTurn(text, shared); };
+        menu.append(action);
+      }
+    }
+    for (const [id, s] of (tc ? [] : destinations())) {
       if (id === source?.session) continue;
       const item = node('button', source ? 'To ' + s.name : s.name);
       item.onclick = async () => {
@@ -472,18 +520,20 @@
     dialog.showModal();
     $('board-text').focus();
   }
-  let teamMembers, showEarlier = false;
-  const week = 7 * 86400;
+  let teamMembers;
+  const period = $('period');
+  if (period) period.onchange = () => {
+    const next = address('', '', [], false, {pins:new Set()});
+    // navigate remembers the current selection before pushing its successor.
+    period.value = new URLSearchParams(location.search).get('period') === 'week' ? 'week' : 'active';
+    navigate(next);
+  };
   function peopleBand(data) {
     if (!data.people) return;
     const directory = feed.replace(/\/api\/scroll$/, '/people');
     $('directory-link').href = directory;
     $('member-row').hidden = false;
-    const last = Math.max(0, ...Object.values(data.sessions).map(s => s.latest || 0));
-    const coverage = $('team-coverage');
-    coverage.hidden = last && Date.now() / 1000 - last < week;
-    coverage.textContent = (last ? 'Latest visible turn ' + new Date(last * 1000).toLocaleString() + '. ' : 'No visible turns. ') +
-      'All includes shared dialog and messages sent or received by your account.';
+    $('team-coverage').hidden = true;
     const signature = JSON.stringify(data.people);
     if (signature === teamMembers) return;
     teamMembers = signature;
@@ -509,7 +559,7 @@
   function sessions() {
     searchScope();
     const items = [sessionButton('All', null)];
-    let hasTeam = false, earlier = 0;
+    let hasTeam = false;
     const ids = [...new Set([...names.keys(), ...selected])];
     const last = id => names.get(id)?.latest || 0;
     for (const id of ids.sort((a,b) => last(b) - last(a))) {
@@ -517,17 +567,10 @@
       if (s.kind === 'board') continue;
       const team = s.kind === 'teamcomms';
       let label = s.name || id.slice(0, 8);
-      if (s.owner) {
-        if (Date.now()/1000 - s.latest > week && !selected.has(id)) {
-          earlier++;
-          if (!showEarlier) continue;
-        }
-        const when = new Date(s.latest * 1000);
-        const clock = when.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false});
-        const session = /^teamcomms-ai-[0-9a-f]+$/i.test(label) ? s.client + ' ' + clock : label;
-        label = s.owner + ' · ' + session;
-      }
+      if (s.listed === false && !selected.has(id)) continue;
+      if (s.owner) label = s.owner + ' · ' + (s.name || s.client);
       const b = sessionButton(team ? 'All' : label, id);
+      b.classList.toggle('online', !!s.online);
       b.classList.toggle('agent', s.kind === 'agent');
       b.title = team ? 'All TeamComms' : [s.kind === 'agent' && 'Agent', s.owner && s.name, s.host, id].filter(Boolean).join(' · ');
       b.title += pinned.has(id) ? '\nPinned · click to remove' : '\nDouble-click or Shift+Enter to pin';
@@ -547,12 +590,6 @@
     boardButtons();
     $('team-row').hidden = !hasTeam && $('boards').hidden;
     for (const el of document.querySelectorAll('#team-row > span:first-child, #team-stream')) el.hidden = !hasTeam;
-    if (earlier) {
-      const toggle = node('button', (showEarlier ? 'Hide earlier sessions' : 'Earlier sessions') + ' (' + earlier + ')', 'earlier');
-      toggle.setAttribute('aria-expanded', String(showEarlier));
-      toggle.onclick = () => { showEarlier = !showEarlier; sessions(); };
-      items.push(toggle);
-    }
     const list = $('sessions');
     items.forEach((b, index) => {
       if (list.children[index] !== b) list.insertBefore(b, list.children[index] || null);
@@ -729,7 +766,7 @@
     stamp.append(' (', ageLabel(row.time), ')');
     stamp.title = date.toString();
     top.append(toggle);
-    if (boards && (row.canDelete || destinations().some(([id]) => id !== row.session))) {
+    if (tc || (boards && (row.canDelete || destinations().some(([id]) => id !== row.session)))) {
       const menu = node('button', '☰', 'board-action');
       menu.title = row.role === 'note' ? 'Board actions' : 'Add to board';
       menu.setAttribute('aria-label', menu.title);
@@ -794,7 +831,7 @@
       for (const s of selected) home.append(pinned.has(s) ? 'pin' : 'session', s);
       return address(source.id, '', [source.session], false, {from:home.toString() || 'all', pins:new Set()});
     }
-    if (!isBoard) top.append(copyButton('copy_scrollpoint', 'Copy a link to this point in Scroll with surrounding dialog',
+    if (!isBoard) top.append(copyButton(period ? 'Copy link' : 'copy_scrollpoint', 'Copy a link to this point in the conversation',
       () => new URL(scrollpoint(), location.href).href));
     if (source.href && row.session !== '_myboard') {
       const entry = link(row.session === '_tcboard' ? 'Edit in TC ↗' : 'Entry ↗', source.href);
@@ -924,7 +961,13 @@
       const n = gap.childElementCount - 1;
       gap.firstChild.textContent = n + ' filtered turn' + (n === 1 ? '' : 's');
     }
-    $('turns').replaceChildren(content);
+    if (period && !rows.length) {
+      const empty = node('section', '', 'empty-dialog');
+      empty.append(node('strong', query ? 'No matching turns' : selected.size ? 'No visible dialog in this session' : 'No recent dialog'));
+      empty.append(node('p', query ? 'Change the search or set days to 0 to search all history.' :
+        'You see shared dialog, messages sent or received by your account and your own private recordings. Being online does not publish a transcript.'));
+      $('turns').replaceChildren(empty);
+    } else $('turns').replaceChildren(content);
     sessions(); artifacts(); status();
     if (follow) tail(); else restorePosition(anchor);
   }
@@ -942,6 +985,7 @@
     const wholeBoard = poll && !watching && !before && rows.length <= 12 &&
       rows.some(r => r.role === 'note');
     const params = new URLSearchParams();
+    if (period) params.set('period', period.value);
     if (!query || !searchAny || watching) {
       for (const s of selected) params.append('session', s);
     }
@@ -1007,12 +1051,17 @@
       const incoming = data.turns.filter(r => !seen.has(r.id));
       let changed = false;
       peopleBand(data);
+      if (period) {
+        for (const id of names.keys()) {
+          if (!Object.hasOwn(data.sessions, id)) { names.delete(id); changed = true; }
+        }
+      }
       const prior = latest;
       for (const [id, s] of Object.entries(data.sessions)) {
         if ((!dir || poll) && (!selected.size || selected.has(id))) latest = Math.max(latest, s.latest || 0);
         const previous = names.get(id);
-        if (previous && previous.latest > s.latest && s.kind !== 'board') continue;
-        if (!previous || previous.latest !== s.latest || previous.count !== s.count || previous.lastEntry !== s.lastEntry || previous.name !== s.name || previous.kind !== s.kind || previous.unread !== s.unread ||
+        if (!period && previous && previous.latest > s.latest && s.kind !== 'board') continue;
+        if (!previous || previous.latest !== s.latest || previous.count !== s.count || previous.lastEntry !== s.lastEntry || previous.name !== s.name || previous.kind !== s.kind || previous.listed !== s.listed || previous.online !== s.online || previous.unread !== s.unread ||
             JSON.stringify(previous.people) !== JSON.stringify(s.people)) changed = true;
         names.set(id, s);
       }
@@ -1083,6 +1132,7 @@
     step = history.state?.scrollStep || 0;
     lastStep = Math.max(step, lastStep);
     const p = new URLSearchParams(location.search);
+    if (period) period.value = p.get('period') === 'week' ? 'week' : 'active';
     query = p.get('q') || '';
     match = query ? p.get('match') || '' : '';
     days = searchDays(p);

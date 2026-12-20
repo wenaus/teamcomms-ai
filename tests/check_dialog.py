@@ -186,7 +186,10 @@ def exercise(root):
         scroll_data = http.get("/api/scroll").json()
         assert len(scroll_data["turns"]) == 3
         for sid, info in scroll_data["sessions"].items():
-            assert info["latest"] == max(t["time"] for t in scroll_data["turns"] if t["session"] == sid)
+            times = [t["time"] for t in scroll_data["turns"] if t["session"] == sid]
+            assert info["latest"] == max(times, default=0)
+            if not times:
+                assert info["online"] and info["listed"]
         hit = http.get("/api/scroll", params={"q": "canonical peer"}).json()["turns"]
         assert len(hit) == 1 and hit[0]["text"] == "Canonical peer content"
         assert len(http.get("/api/scroll", params={"turn": hit[0]["id"]}).json()["turns"]) == 3

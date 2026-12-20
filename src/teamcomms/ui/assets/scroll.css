@@ -209,4 +209,10 @@ article.unread { border-left-color: #dab95d; background-color: #302c22 }
 #members .online::before { content:'● '; font-size:10px }
 #members button { white-space:nowrap }
 #team-coverage { font-size:12px; color:var(--muted); padding:2px 0 4px }
-#sessions .earlier { color:var(--muted) }
+#sessions .online::before { content:'● '; color:var(--mint); font-size:10px }
+#period { background:#292d32; border:1px solid #596471; border-radius:4px; color:inherit; font:inherit; padding:4px }
+.empty-dialog { margin:22px 12px; color:var(--muted); max-width:82ch }
+.empty-dialog strong { color:var(--fg) }
+#session-row:has(#period) { align-items:flex-start }
+#session-row:has(#period) > span { padding-top:5px }
+#session-row:has(#period) #sessions { max-height:116px }

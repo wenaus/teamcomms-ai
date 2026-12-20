@@ -109,3 +109,112 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
   more.onclick = list;
   await list();
 }
+
+/* Private notes never pass through the shared Entries editor or its recovery store. */
+async function personalBoard({api,prefix,identity,showError,render,id}) {
+  const $ = key => document.getElementById(key);
+  const home = prefix + '/my-board';
+  const url = key => home + '/' + key;
+  const params = new URLSearchParams(location.search);
+  const actions = $('board-actions');
+  const button = (label, run) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.type = 'button';
+    b.onclick = run;
+    actions.append(b);
+  };
+  $('board-new').href = home + '?new=1';
+  $('board-new').hidden = false;
+  $('board-team').textContent = 'Private · only you';
+  const form = $('board-create'), submit = $('board-save');
+  const title = $('board-title'), text = $('board-text');
+  function compose(note, copy=false) {
+    $('board-new').hidden = true;
+    actions.hidden = $('board-item').hidden = true;
+    form.hidden = false;
+    $('board-audience').textContent = copy
+      ? 'Review this copy for everyone on ' + identity.team_name + '. Your original will stay private.'
+      : 'Only you can read this note.';
+    submit.textContent = copy ? 'Publish copy to Whiteboard' : 'Save to My board';
+    title.value = note?.title || '';
+    text.value = note?.content || '';
+    const cancel = document.createElement('a');
+    cancel.href = note ? url(note.id) : home;
+    cancel.textContent = 'Cancel';
+    form.append(' ', cancel);
+    text.focus();
+    const key = crypto.randomUUID();
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (submit.disabled || !text.value.trim()) return;
+      submit.disabled = true;
+      const content = text.value;
+      const heading = title.value.trim() || content.trim().split('\n')[0].slice(0,96);
+      try {
+        if (copy) {
+          const result = await api('/api/entries', {kind:'note',slug:'board-'+key,
+            state:{title:heading,content,tags:['scroll-board']}});
+          location.replace(prefix + '/entries/' + result.entry_id + '?board=tc');
+        } else {
+          const saved = await api('/api/my-board',{action:note?'edit':'create',id:note?.id || key,
+            revision:note?.revision || 0, title:heading, content});
+          location.replace(url(saved.id));
+        }
+      } catch (error) { showError(error.message); submit.disabled = false; }
+    };
+  }
+  if (id) {
+    const note = await api('/api/my-board?id=' + id);
+    const article = $('board-item');
+    const heading = document.createElement('h2');
+    heading.textContent = note.title;
+    const content = document.createElement('div');
+    content.className = 'prose';
+    article.append(heading,content);
+    render(content,note.html);
+    button('Edit', () => compose(note));
+    if (identity.scopes.includes('entries:write')) button('Copy to Whiteboard…', () => compose(note,true));
+    button('Delete', async () => {
+      if (!confirm('Delete this private note? Copies on the Whiteboard will stay there.')) return;
+      try { await api('/api/my-board',{action:'delete',id,revision:note.revision}); location.replace(home); }
+      catch(error) { showError(error.message); }
+    });
+    return;
+  }
+  if (params.has('new')) return compose(null);
+  const search = document.createElement('form');
+  const input = document.createElement('input');
+  input.type = 'search';
+  input.name = 'q';
+  input.placeholder = 'Search My board';
+  input.setAttribute('aria-label',input.placeholder);
+  input.value = params.get('q') || '';
+  search.append(input);
+  actions.append(search);
+  const more = $('board-more');
+  let offset = 0;
+  async function load() {
+    more.disabled = true;
+    try {
+      const page = await api('/api/my-board?' + new URLSearchParams({q:params.get('q') || '',offset}));
+      for (const note of page.items) {
+        const row = document.createElement('a');
+        row.href = url(note.id);
+        row.className = 'entry-row';
+        row.textContent = note.title;
+        const time = document.createElement('small');
+        time.textContent = new Date(note.modified).toLocaleString();
+        row.append(time);
+        $('board-list').append(row);
+      }
+      if (!offset && !page.items.length) $('board-message').textContent =
+        params.get('q') ? 'No matching notes.' : 'Create a note here or save a turn from Dialog.';
+      offset = page.next_offset;
+      more.hidden = offset == null;
+    } catch (error) { showError(error.message); }
+    finally { more.disabled = false; }
+  }
+  more.onclick = load;
+  await load();
+}
