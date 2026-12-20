@@ -37,7 +37,9 @@ give good great had has have here how into its just know last like look looking
 make many more most much need new next now off one only other our out over page
 please really right same see should show some still such take tell than that the
 their them then there these they think this those through time today too two use
-better excellent looks send fix rather complete
+better excellent looks send fix rather complete copy
+and not until his her him she because already once nothing any yet may also else
+nor either neither another many both few above below always never quickly only
 answer task question reply website message subject forwarded error date header read
 used using very want was way well were what when where which while who why will
 with without work would yes you your i'll i'm don't can't that's there's it's
@@ -64,7 +66,10 @@ def exchanges(turns):
     for turn in turns:
         human = turn.role in ('user', 'human')
         group = current.get(turn.session)
-        if human or not group or turn.time - group.turns[-1].time > 1800:
+        # A single prompt can launch hours of work. Only the first two
+        # replies share its evidence. Subsequent updates stand on their own.
+        if (human or not group or group.turns[0].role not in ('human', 'user')
+                or len(group.turns) >= 3 or turn.time - group.turns[0].time > 1800):
             group = current[turn.session] = Exchange()
             result.append(group)
         group.turns.append(turn)
@@ -170,7 +175,8 @@ def associations(groups, topics, examples):
             previous[first.session] = (group.turns[-1].time, hits)
         elif first.session in previous:
             stamp, prior = previous.pop(first.session)
-            if first.time - stamp <= 300 and len(group.prompt) <= 2 and len(group.words) <= 16:
+            if (first.role in ('user', 'human') and first.time - stamp <= 300
+                    and len(group.prompt) <= 2 and len(group.words) <= 16):
                 hits = {topic: "Follow-up" for topic in prior}
         for turn in group.turns:
             for topic, reason in hits.items():
