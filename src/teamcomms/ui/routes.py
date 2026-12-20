@@ -108,8 +108,7 @@ def routes(browser_csrf_url=None):
 
     async def people(request):
         try:
-            members = await invoke(scroll.directory_people)
-            return JSONResponse({'people': members}, headers=SECURITY_HEADERS)
+            return JSONResponse(await invoke(scroll.people_overview), headers=SECURITY_HEADERS)
         except AccessError as error:
             return JSONResponse({'error': str(error)}, status_code=error.status)
 

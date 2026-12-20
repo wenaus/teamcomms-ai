@@ -204,7 +204,12 @@ def exercise(root):
         fresh = team_feed(actor, QueryParams())
         assert len(fresh["turns"]) == 4 and fresh["turns"][-1]["id"] == key
         assert fresh["people"][0]["turn"] == key and fresh["people"][0]["via_ai"]
-        assert len(http.get("/api/people").json()["people"][0]["sessions"]) == 2
+        person = http.get("/api/people").json()["people"][0]
+        assert len(person["sessions"]) == 2
+        assert person["recent"][0]["preview"] == "Recent inbox item"
+        assert person["recent"][0]["turn"] == key and person["recent"][0]["via_ai"]
+        from teamcomms.ui.scroll import people_overview
+        assert "Recent inbox item" not in json.dumps(people_overview(unrelated))
         assert len(team_feed(actor, QueryParams(before=key))["turns"]) == 3
         assert len(team_feed(actor, QueryParams(session="_messages", q="inbox"))["turns"]) == 1
         assert len(team_feed(actor, QueryParams(turn=key))["turns"]) == 4

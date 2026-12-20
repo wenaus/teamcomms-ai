@@ -19,13 +19,14 @@ authentication and URL prefix.
 
 ## Dialog
 
-**People** lists the team's human members. A green dot means at least one
-session is online for that member. A time beside the name links to their
-latest visible contribution in the past seven days, including contributions
-from their AI. The turn itself identifies the speaker. Without a recent
-contribution the name opens that person's directory listing. Open **People**
-in the menu for session names and hosts. **Sessions** includes bridges and
-other nonhuman participants too.
+Choose a name in Dialog or **People** to see that member's online
+sessions and contributions visible to your account. A green dot means a
+session is online. The time beside a name is the age of the last visible
+Dialog contribution this week, including contributions from that member's AI.
+The person view shows up to three recent Dialog excerpts and three active
+Whiteboard posts created in the past seven days. Follow a link to read the
+original. Private recordings and My board never appear in People. **Sessions**
+also lists bridges and other nonhuman participants.
 
 **Active** lists online sessions. **Past week** adds recent sessions even
 when offline. A reused name under the same account on the same host opens

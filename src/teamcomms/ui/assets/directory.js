@@ -23,22 +23,106 @@ async function directory(api, showError) {
     return;
   }
   if ($('people-view')) {
-    const {people} = await api('/api/people');
+    const status = $('people-status'), list = $('member-list'), nav = $('member-nav');
+    const base = location.pathname.replace(/\/people$/, '');
+    const title = document.title;
+    let data;
+    try { data = await api('/api/people'); }
+    finally { status.textContent = ''; }
+    const people = data.people;
     const count = people.filter(p => p.sessions.length).length;
-    $('people-status').textContent = count + ' of ' + people.length + ' members have online sessions';
-    for (const person of people) {
-      const row = add($('member-list'), 'section', '', 'session');
-      row.id = 'person-' + person.id;
-      const heading = add(row, 'strong', person.name);
-      if (!person.sessions.length) add(heading, 'small', 'No online sessions');
-      for (const s of person.sessions) {
-        const line = add(row, 'div', '', 'row');
-        const link = add(line, 'a', s.name || s.client);
-        link.href = location.pathname.replace(/people$/, 'sessions') + '#session-' + s.id;
-        add(line, 'small', join([s.host, s.client, s.state]));
+    const stamp = seconds => new Date(seconds*1000).toLocaleString(undefined,
+      {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+    const sessions = p => p.sessions.length === 1 ? '1 session online' : p.sessions.length + ' sessions online';
+    const href = p => '#person-' + p.id;
+    const latest = p => Math.max(p.latest || 0, p.posts?.[0]?.latest || 0);
+    const label = (p, viaAI) => viaAI ? p.name + '’s AI' : p.name;
+    function overview() {
+      status.textContent = count + ' of ' + people.length + ' members have online sessions';
+      if (!people.length) add(list,'p','No team members to show.');
+      const groups = [
+        ['Online sessions', p => p.sessions.length],
+        ['Active in the past week', p => !p.sessions.length && latest(p)],
+        ['No online sessions or recent contributions visible to you', p => !p.sessions.length && !latest(p)]
+      ];
+      for (const [heading, match] of groups) {
+        const group = people.filter(match).sort((a,b)=>latest(b)-latest(a));
+        if (!group.length) continue;
+        add(list,'h2',heading,'people-group');
+        for (const p of group) {
+          const row = add(list,'a',p.name,'entry-row');
+          row.href = href(p);
+          if (p.sessions.length) add(row,'small',sessions(p),'online-count');
+          if (latest(p)) {
+            const source = latest(p) === p.latest ? 'Dialog' : 'Whiteboard';
+            add(row,'small',source + ' · ' + stamp(latest(p)));
+          }
+        }
       }
     }
-    $(location.hash.slice(1))?.scrollIntoView({block:'center'});
+    function profile(p) {
+      document.title = p.name + ' · ' + title;
+      status.textContent = '';
+      nav.hidden = false;
+      add(nav,'a','All people').href = '#all';
+      for (const person of people) {
+        const link = add(nav,'a',person.name);
+        link.href = href(person);
+        if (person === p) link.setAttribute('aria-current','page');
+      }
+      add(list,'h2',p.name,'person-name');
+      if (!p.sessions.length && !p.recent?.length && !p.posts?.length) {
+        add(list,'p',data.can_read_dialog
+          ? 'No sessions online. No dialog or Whiteboard posts visible to you in the past 7 days.'
+          : 'No sessions online.');
+        return;
+      }
+      if (p.sessions.length) {
+        add(list,'h3',sessions(p),'online-count');
+        for (const s of p.sessions) {
+          const row = add(list,'div','','person-session');
+          const client = {claude:'Claude',codex:'Codex'}[s.client] || s.client;
+          add(row,'strong',s.name || client);
+          add(row,'small',client && s.host ? client + ' on ' + s.host : client || s.host);
+        }
+      } else add(list,'p','No sessions online.');
+      if (data.can_read_dialog) {
+        add(list,'h3','Dialog · past 7 days','people-group');
+        if (!p.recent?.length) add(list,'p','No recent dialog visible to you.');
+        for (const item of p.recent || []) {
+          const row = add(list,'a','','person-turn');
+          row.href = base + '/scroll?turn=' + encodeURIComponent(item.turn);
+          add(row,'small',join([label(p,item.via_ai),stamp(item.latest)]));
+          if (item.preview) add(row,'div',item.preview);
+          add(row,'span','Open in Dialog →');
+        }
+      }
+      if (p.posts?.length) {
+        add(list,'h3','Whiteboard · past 7 days','people-group');
+        for (const post of p.posts) {
+          const row = add(list,'a',post.title || 'Whiteboard item','entry-row');
+          row.href = base + '/entries/' + post.id + '?board=tc';
+          add(row,'small',join([label(p,post.via_ai),stamp(post.latest)]));
+        }
+      }
+    }
+    function show() {
+      document.title = title;
+      nav.replaceChildren();
+      nav.hidden = true;
+      list.replaceChildren();
+      if (location.hash.startsWith('#person-')) {
+        const person = people.find(p => href(p) === location.hash);
+        if (person) profile(person);
+        else {
+          add(list,'p','This person is no longer listed.');
+          add(list,'a','All people').href = '#all';
+        }
+      } else overview();
+      $('workspace').scrollTop = 0;
+    }
+    window.addEventListener('hashchange',show);
+    show();
     return;
   }
   if ($('directory-view')) {

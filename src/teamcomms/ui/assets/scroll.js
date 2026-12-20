@@ -542,16 +542,15 @@
       const button = node('button', person.name);
       const active = person.sessions.map(s => s.name + ' · ' + s.host);
       button.classList.toggle('online', !!active.length);
-      button.title = active.length ? 'Online sessions: ' + active.join(', ') : 'No online sessions';
+      button.title = 'View ' + person.name + ' in People · ' + (active.length ? active.join(', ') : 'No online sessions');
+      button.onclick = () => { location.href = directory + '#person-' + person.id; };
       if (person.turn) {
         const age = ageLabel(person.latest, 'time');
         age.dateTime = new Date(person.latest * 1000).toISOString();
         button.append(' ', age);
-        button.title += '\nGo to latest contribution this week' + (person.via_ai ? ' via AI' : '');
-        button.onclick = () => navigate(address(person.turn, '', []), Boolean(query));
+        button.title += '\nLast visible contribution this week' + (person.via_ai ? ' via AI' : '');
       } else {
-        button.title += '\nOpen in People';
-        button.onclick = () => { location.href = directory + '#person-' + person.id; };
+        button.title += '\nNo visible contributions in the past week';
       }
       return button;
     }));

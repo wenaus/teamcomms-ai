@@ -118,41 +118,15 @@ def directory_people(actor):
     return sorted(people.values(), key=lambda p: (not p['sessions'], p['name'].casefold()))
 
 
-def recent_contributions(people, events, messages):
-    """Link each directory member to their last readable contribution this week."""
-    since = timezone.now() - timedelta(days=7)
-    by_id = {person['id']: person for person in people}
-
-    def remember(owner, time, turn, via_ai):
-        person = by_id.get(str(owner))
-        if person and person.get('latest', 0) < time.timestamp():
-            person.update(latest=time.timestamp(), turn=turn, via_ai=via_ai)
-
-    # Use actual attribution for a human turn, not the recorder.
-    recent = events.filter(occurred_at__gte=since, role__in=['assistant', 'human'])
-    for pk, stamp, role, person, operator, recorder in recent.values_list(
-            'id', 'occurred_at', 'role', 'attribution__participant_id',
-            'session__membership__participant__operator_id', 'session__membership__participant_id'):
-        owner = (operator or recorder) if role == 'assistant' else person
-        remember(owner, stamp, str(pk), role == 'assistant')
-    for key, stamp, author, operator, kind in messages.filter(created_at__gte=since).values_list(
-            'scroll_id', 'created_at', 'author_id', 'author__operator_id', 'author__kind'):
-        remember(operator or author, stamp, key, kind == 'ai')
-
-
-def team_feed(actor, params):
-    from uuid import UUID
+def shared_sources(actor):
+    """Use the same access rules and turn links in Dialog and People."""
     from django.db.models import F, TextField, Value
     from django.db.models.functions import Cast, Concat
-    from teamcomms.comms.models import Message, Delivery
-    from teamcomms.comms.directory import sessions as directory_sessions, online
-    from teamcomms.dialog import personal
+    from teamcomms.comms.models import Message
     from teamcomms.comms.operations import visible_messages
     from teamcomms.dialog.operations import visible_events
 
     actor.require('dialog:read')
-    sessions, q = filters(params)
-    selected = {UUID(s) for s in sessions if s != '_messages'}
     # Keep late-arriving recordings after the read cursor. Display their original time.
     base = visible_events(actor).annotate(stamp=F('captured_at'), scroll_id=Cast('pk', TextField()))
     # Keep transcript permalinks. Don't repeat a publication already present in dialog.
@@ -162,6 +136,90 @@ def team_feed(actor, params):
         messages = visible_messages(actor).exclude(pk__in=recorded)
     messages = messages.annotate(stamp=F('created_at'),
         scroll_id=Concat(Value('m-'), Cast('pk', TextField()), output_field=TextField()))
+    return base, messages
+
+
+def recent_contributions(people, events, messages, *, details=False):
+    """Link each directory member to their last readable contribution this week."""
+    since = timezone.now() - timedelta(days=7)
+    by_id = {person['id']: person for person in people}
+
+    def remember(owner, time, turn, via_ai):
+        person = by_id.get(str(owner))
+        if not person:
+            return
+        item = dict(latest=time.timestamp(), turn=turn, via_ai=via_ai)
+        if person.get('latest', 0) < item['latest']:
+            person.update(item)
+        if details:
+            recent = person.setdefault('recent', [])
+            recent.append(item)
+            recent.sort(key=lambda row: row['latest'], reverse=True)
+            del recent[3:]
+
+    # Use actual attribution for a human turn, not the recorder.
+    recent = events.filter(occurred_at__gte=since, role__in=['assistant', 'human'], message_id=None)
+    for pk, stamp, role, person, operator, recorder in recent.values_list(
+            'id', 'occurred_at', 'role', 'attribution__participant_id',
+            'session__membership__participant__operator_id', 'session__membership__participant_id'):
+        owner = (operator or recorder) if role == 'assistant' else person
+        remember(owner, stamp, str(pk), role == 'assistant')
+    # The speaker on a linked publication is its author, not the recording session.
+    linked = events.filter(message__isnull=False, occurred_at__gte=since)
+    for pk, stamp, author, operator, kind in linked.values_list(
+            'id', 'occurred_at', 'message__author_id', 'message__author__operator_id', 'message__author__kind'):
+        remember(operator or author, stamp, str(pk), kind == 'ai')
+    for key, stamp, author, operator, kind in messages.filter(created_at__gte=since).values_list(
+            'scroll_id', 'created_at', 'author_id', 'author__operator_id', 'author__kind'):
+        remember(operator or author, stamp, key, kind == 'ai')
+
+
+def people_overview(actor):
+    """Small readable previews. Never consult the private store or another inbox."""
+    from django.db.models.fields.json import KeyTextTransform
+    from django.db.models.functions import Substr
+    from teamcomms.entries.models import Entry
+    from teamcomms.entries.operations import BOARD_TAG
+
+    people = directory_people(actor)
+    if 'dialog:read' in actor.scopes:
+        events, messages = shared_sources(actor)
+        recent_contributions(people, events, messages, details=True)
+        items = [item for p in people for item in p.get('recent', ())]
+        keys = {item['turn'] for item in items}
+        previews = dict(events.filter(pk__in=[k for k in keys if k.isdigit()]).values_list(
+            'scroll_id', Substr('content', 1, 241)))
+        previews.update(messages.filter(pk__in=[k[2:] for k in keys if k.startswith('m-')]).values_list(
+            'scroll_id', Substr(KeyTextTransform('content', 'envelope'), 1, 241)))
+        for item in items:
+            text = ' '.join((previews.get(item['turn']) or '').split())
+            item['preview'] = text[:240].rstrip() + ('…' if len(text) > 240 else '')
+    if 'entries:read' in actor.scopes:
+        by_id = {p['id']: p for p in people}
+        notes = Entry.objects.filter(team_id=actor.team_id, kind__in=['note','document'],
+            state__tags__contains=[BOARD_TAG], state__status='active',
+            created_at__gte=timezone.now()-timedelta(days=7)).order_by('-created_at')
+        for pk, author, operator, title, stamp in notes.values_list(
+                'id', 'created_by_id', 'created_by__operator_id', 'state__title', 'created_at'):
+            person = by_id.get(str(operator or author))
+            if person and len(person.setdefault('posts', [])) < 3:
+                person['posts'].append(dict(id=str(pk), title=title, via_ai=bool(operator),
+                                            latest=stamp.timestamp()))
+    return {'people': people, 'can_read_dialog': 'dialog:read' in actor.scopes}
+
+
+def team_feed(actor, params):
+    from uuid import UUID
+    from django.db.models import TextField, Value
+    from django.db.models.functions import Cast, Concat
+    from teamcomms.comms.models import Message, Delivery
+    from teamcomms.comms.directory import sessions as directory_sessions, online
+    from teamcomms.dialog import personal
+
+    actor.require('dialog:read')
+    sessions, q = filters(params)
+    selected = {UUID(s) for s in sessions if s != '_messages'}
+    base, messages = shared_sources(actor)
     directory = 'directory:read' in actor.scopes
     cutoff = timezone.now() - timedelta(days=7)
     private = None

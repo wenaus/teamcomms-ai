@@ -101,3 +101,16 @@ pre { padding:12px; overflow:auto; tab-size:2 }
   .filters h1 { width:100% }
   .toolbar { gap:4px }
 }
+
+#member-nav { display:flex; gap:4px 8px; flex-wrap:wrap; margin:10px 0 16px }
+#member-nav a { padding:3px 6px; border:1px solid transparent; border-radius:4px }
+#member-nav a[aria-current] { color:var(--fg); background:var(--selected); border-color:var(--accent) }
+#member-list { max-width:95ch }
+#member-list .person-name { font-size:19px; margin:12px 0 }
+#member-list .people-group { font-size:13px; margin:20px 0 5px; color:var(--muted) }
+#member-list .online-count { color:var(--mint) }
+.person-session { display:flex; gap:12px; flex-wrap:wrap; margin:6px 0 }
+.person-turn { display:block; border-left:2px solid var(--accent); padding:6px 10px; margin:10px 0 }
+.person-turn div { color:var(--fg); margin:4px 0 }
+.person-turn:hover { text-decoration:none; background:var(--panel) }
+.person-turn:hover span { text-decoration:underline }
