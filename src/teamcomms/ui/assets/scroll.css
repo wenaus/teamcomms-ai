@@ -15,10 +15,16 @@ header { padding: 8px 12px 5px; border-bottom: 1px solid #535a62; background: #2
 .title-line { min-width: 0; flex-wrap: nowrap; white-space: nowrap }
 .history { flex-wrap: nowrap; margin-right: calc(var(--section-gap) - 6px) }
 .history button, #collapse, #copy-all { flex: none }
+.history button { user-select: none; -webkit-touch-callout: none; touch-action: manipulation }
+#history-list { position: fixed; z-index: 100; display: grid; gap: 2px; padding: 4px;
+  max-height: 55vh; overflow: auto; width: min(52ch, 94vw); border: 1px solid #535a62;
+  border-radius: 5px; background: #202328; box-shadow: 0 6px 18px #0008 }
+#history-list button { text-align: left; overflow-wrap: anywhere; border: none }
+#history-list button:hover, #history-list button:focus-visible { background: #253c51 }
 #copy-all { min-width: calc(8ch + 18px) }
 #collapse { min-width: calc(12ch + 18px); margin-left: calc(var(--section-gap) - 6px) }
 #collapse[aria-expanded=true] { color: #bcddff; border-color: #699aca; background: #253c51 }
-form svg { display: none; width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.6; fill: none }
+#search-window svg { display: none; width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.6; fill: none }
 h1 { font-size: 15px; margin: 0 4px 0 1px }
 button, input, #links a { font: inherit; background: #292d32; border: 1px solid #454c55; color: inherit;
   border-radius: 4px; padding: 3px 8px; min-height: 26px }
@@ -34,10 +40,10 @@ button:disabled { opacity: .5; cursor: default }
 #live[aria-pressed=true]:before { content: "● "; font-size: 10px }
 form { flex-wrap: nowrap; min-width: 0 }
 input { width: 21ch; min-width: 60px; background: #15171a; padding: 3px 8px }
-.days { display: flex; align-items: center; gap: 4px; color: var(--muted) }
+#search-window, #scope, .days { display: flex; align-items: center; gap: 5px; white-space: nowrap }
+#scope span, .days { color: var(--muted) }
 #days { width: 6ch; min-width: 0; padding-inline: 3px; text-align: right }
 #matches { display: flex; gap: 2px }
-#scope { display: flex; gap: 2px }
 #search-selected { max-width: 15ch; overflow: hidden; text-overflow: ellipsis }
 #matches button { padding-inline: 5px }
 article[aria-current=true] { outline: 1px solid #ffdb92; outline-offset: -1px }
@@ -53,7 +59,7 @@ article[aria-current=true] { outline: 1px solid #ffdb92; outline-offset: -1px }
                      57% 64%, 50% 100%, 43% 64%, 0 64%, 0 57%, 20% 43%, 24% 13%, 14% 13%);
 }
 #links a { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--link) }
-#count { font-size: 11px; color: var(--muted); margin-left: 4px }
+#count { font-size: 11px; color: var(--muted); margin-left: 4px; white-space: nowrap }
 #resume { margin-left: calc(var(--section-gap) - 6px) }
 #error { color: #ffb19a; padding: 5px }
 main { flex: 1; overflow: auto; overflow-anchor: none; overscroll-behavior: contain }
@@ -104,8 +110,7 @@ mark { color: #ffdb92; background: #55412d }
 }
 @media (max-width: 1160px) {
   .actions { flex-basis: 100% }
-  #scope { margin-right: 8px }
-  #scope:before { content: 'Search'; align-self: center; margin-right: 3px }
+  #search-window { margin-right: 8px }
 }
 @media (max-width: 800px) {
   header { padding: 6px 8px 4px }
@@ -115,14 +120,17 @@ mark { color: #ffdb92; background: #55412d }
   #copy-all { min-width: calc(8ch + 12px) }
 }
 @media (max-width: 720px) {
-  form button span { display: none }
-  form svg { display: block }
+  #search-window button span { display: none }
+  #search-window svg { display: block }
   .history button { min-width: 24px }
   input { min-width: 45px }
 }
 @media (max-width: 605px) {
-  #days-label { display: none }
-  .days::after { content: 'd' }
+  #search-window { margin-right: 0 }
+  #search-window, #scope, .days, .actions { gap: 3px }
+  .actions, .actions button, #days { font-size: 11px }
+  .actions button { padding-inline: 3px }
+  #search-selected { max-width: 10ch }
   #days { width: 4ch; appearance: textfield }
   #days::-webkit-inner-spin-button { appearance: none }
 }
@@ -135,6 +143,9 @@ mark { color: #ffdb92; background: #55412d }
   .title-line:has(#matches:not([hidden])) form { max-width: calc(100% - 110px) }
 }
 @media (max-width: 460px) {
+  #search-window, #scope, .days, .actions { gap: 2px }
+  #search-window, .actions, .actions button, #days, #count { font-size: 10px }
+  .actions button { padding-inline: 2px }
   .title-line, .title-line button, .title-line input { font-size: 11px; gap: 2px }
   .title-line h1 { font-size: 13px; margin: 0 }
   .history button { min-width: 18px }

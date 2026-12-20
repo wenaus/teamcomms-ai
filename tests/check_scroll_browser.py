@@ -62,14 +62,15 @@ def check():
         expect(page.locator('#days')).to_have_value('1')
         for width in (1280, 420, 520):
             page.set_viewport_size({'width':width, 'height':770})
-            selectors = ['h1', '#back', '#forward', '#q', '#count', '#collapse', '#copy-all']
+            selectors = ['h1', '#back', '#forward', '#q', '#collapse', '#copy-all']
             if width == 1280:
-                selectors.append('#live')
+                selectors.extend(['#live', '#count'])
             boxes = [page.locator(s).bounding_box() for s in selectors]
             centers = [b['y'] + b['height']/2 for b in boxes]
             assert max(centers) - min(centers) < 2, boxes
             assert all(a['x'] < b['x'] for a,b in zip(boxes, boxes[1:])), boxes
-            assert boxes[3]['width'] < 240 and boxes[6]['x'] + boxes[6]['width'] <= width, boxes
+            assert boxes[3]['width'] < 240 and boxes[-1]['x'] + boxes[-1]['width'] <= width, boxes
+            assert page.locator('.actions > :last-child').get_attribute('id') == 'count'
         def copy_all():
             page.click('#copy-all')
             return page.evaluate('navigator.clipboard.readText()')
@@ -137,6 +138,19 @@ def check():
         assert parse_qs(urlsplit(page.url).query)['session'] == ['ops']
         active.click()
         expect(active).to_contain_text('ops')
+        history_list = page.locator('#history-list')
+        page.click('#back', delay=500)
+        expect(history_list).to_be_visible()
+        expect(active).to_contain_text('ops')
+        expect(history_list.locator('button')).to_have_text(['analysis · Live', 'All · Live'])
+        history_list.locator('button').last.click()
+        expect(active).to_have_text('All')
+        page.reload()
+        expect(active).to_have_text('All')
+        page.click('#forward', delay=500)
+        expect(history_list.locator('button')).to_have_text(['analysis · Live', 'ops · Live'])
+        history_list.locator('button').last.click()
+        expect(active).to_contain_text('ops')
         page.click('#back')
         expect(active).to_contain_text('analysis')
         page.locator('#sessions button').first.click()
@@ -164,11 +178,16 @@ def check():
         page.locator('#sessions button').filter(has_text='analysis').click()
         expect(page.locator('article')).to_have_count(5)
         expect(page.locator('#search-selected')).to_have_text('analysis')
+        expect(page.locator('#scope span')).to_have_text(['in', 'or'])
+        expect(page.locator('#days-back')).to_have_text('back')
+        expect(page.locator('#days-label')).to_have_text('day')
+        expect(page.locator('#q')).to_have_attribute('placeholder', 'Search in dialog')
+        expect(page.locator('#search-window button[type=submit] + #clear')).to_be_visible()
         expect(page.locator('#search-selected')).to_have_attribute('aria-pressed', 'true')
         page.fill('#q', 'reconstruction')
         page.click('#search-any')
         expect(page.locator('#q')).to_have_value('reconstruction')
-        page.press('#q','Enter')
+        page.click('#search-window button[type=submit]')
         expect(page.locator('#turn-5')).to_be_visible()
         assert 'scope=any' in page.url
         page.reload()
@@ -210,6 +229,7 @@ def check():
         expect(page.locator('#turn-4')).to_have_attribute('aria-current', 'true')
         page.reload()
         expect(page.locator('#days')).to_have_value('7')
+        expect(page.locator('#days-label')).to_have_text('days')
         expect(page.locator('#turn-4')).to_have_attribute('aria-current', 'true')
         page.click('#live')
         expect(page.locator('article')).to_have_count(5)

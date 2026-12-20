@@ -16,23 +16,27 @@ __NAV__
       __BRAND__
       <h1>Scroll</h1>
       <div class="history">
-        <button id="back" aria-label="Back" title="Back" disabled>←<span> Back</span></button>
-        <button id="forward" aria-label="Forward" title="Forward" disabled><span>Forward </span>→</button>
+        <button id="back" aria-label="Back" title="Back · hold for history" aria-controls="history-list" aria-expanded="false" disabled>←<span> Back</span></button>
+        <button id="forward" aria-label="Forward" title="Forward · hold for history" aria-controls="history-list" aria-expanded="false" disabled><span>Forward </span>→</button>
       </div>
       <form id="search" role="search">
-        <input type="search" name="q" maxlength="240" id="q" placeholder="Search dialog" aria-label="Search dialog" autocomplete="off">
-        <button aria-label="Search" title="Search"><span>Search</span><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg></button>
-        <div id="scope" role="group" aria-label="Search sessions" hidden>
-          <button type="button" id="search-selected" aria-pressed="true"></button>
-          <button type="button" id="search-any" aria-pressed="false" title="Search any session">Any</button>
+        <input type="search" name="q" maxlength="240" id="q" placeholder="Search in dialog" aria-label="Search in dialog" autocomplete="off">
+        <div id="search-window">
+          <div id="scope" role="group" aria-label="Search sessions" hidden>
+            <span>in</span>
+            <button type="button" id="search-selected" aria-pressed="true"></button>
+            <span>or</span>
+            <button type="button" id="search-any" aria-pressed="false" title="Search any session">Any</button>
+          </div>
+          <label class="days" title="Search the last N × 24 hours. Use 0 for all history.">
+            <span id="days-back">back</span>
+            <input type="number" id="days" name="days" form="search" min="0" step="1" value="1" required aria-label="Days back">
+            <span id="days-label">day</span>
+          </label>
+          <button type="submit" form="search" aria-label="Search" title="Search"><span>Search</span><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg></button>
+          <button type="button" id="clear" aria-label="Clear" title="Clear"><span>Clear</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 3 10 10M3 13 13 3"/></svg></button>
         </div>
-        <label class="days" title="Search the last N × 24 hours. Use 0 for all history.">
-          <input type="number" id="days" name="days" min="0" step="1" value="1" required aria-label="Days back">
-          <span id="days-label">day back</span>
-        </label>
-        <button type="button" id="clear" aria-label="Clear" title="Clear"><span>Clear</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 3 10 10M3 13 13 3"/></svg></button>
       </form>
-      <span id="count" role="status"></span>
       <div id="matches" hidden>
         <button id="previous-match" aria-label="Older match" title="Older match">↑</button>
         <button id="next-match" aria-label="Newer match" title="Newer match">↓</button>
@@ -44,6 +48,7 @@ __NAV__
       <button id="distilled" aria-pressed="true" title="Toggle folding of commentary and routine records">Distilled</button>
       <button id="live" title="Go to the latest turns"><span id="live-label">Live</span><span id="pending"></span></button>
       <button id="resume" hidden>Back to results</button>
+      <span id="count" role="status"></span>
     </div>
   </div>
   <div id="bands">
@@ -52,6 +57,7 @@ __NAV__
   </div>
   <div id="error" role="alert" hidden></div>
 </header>
+<nav id="history-list" aria-label="Scroll history" hidden></nav>
 <main tabindex="0" aria-label="Dialog history">
   <button id="older" class="page" hidden>Earlier turns</button>
   <section id="turns"></section>

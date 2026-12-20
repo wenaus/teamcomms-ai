@@ -63,7 +63,10 @@ sessions. A yellow **+2** means two new turns have arrived. Click the button
 to return to live and clear the count. Scroll checks every five seconds
 while the page is visible.
 
-**Back** and **Forward** use browser history. A trip to **Live**, a session
+Click **Back** or **Forward** to move one step in browser history. Hold
+either button to choose a destination, nearest first. With the button
+focused, press **↓** to open the list and **Esc** to dismiss it.
+A trip to **Live**, a session
 selection, a search or a jump to a match's context creates a history entry.
 Scrolling and expanding turns update the current URL in place. Save that
 URL to restore the reading position, open turns and groups, session selection,

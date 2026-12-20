@@ -5,6 +5,18 @@
   const feed = document.body.dataset.feed;
   history.scrollRestoration = 'manual';
   let step = history.state?.scrollStep || 0, lastStep = step, saveTimer;
+  const stops = new Map();
+  // Recover labels after a reload where the browser exposes its history entries.
+  if (window.navigation?.currentEntry) {
+    const first = navigation.currentEntry.index - step;
+    for (const entry of navigation.entries()) {
+      const index = entry.index - first;
+      const state = entry.getState();
+      if (index < 0 || state?.scrollStep !== index || new URL(entry.url).pathname !== location.pathname) continue;
+      stops.set(index, state.scrollLabel);
+      lastStep = Math.max(lastStep, index);
+    }
+  }
   let reading = null;
   let rows = [], selected = new Set(), names = new Map(), unfolded = new Set();
   let pinned = new Set();
@@ -35,7 +47,7 @@
   function pin(id) {
     if (id === null || !selected.has(id) || pinned.has(id)) return;
     pinned.add(id);
-    history.replaceState(history.state, '', address(focus, query, selected, true));
+    saveStop(address(focus, query, selected, true));
     sessions();
   }
   function sessionButton(text, id) {
@@ -93,17 +105,32 @@
     }
     return location.pathname + (p.size ? '?' + p : '');
   }
+  function stopLabel() {
+    const sessions = [...selected].map(id => names.get(id)?.name || id).join(', ') || 'All';
+    if (query) return (searchAny ? 'Any' : sessions) + ' · “' + query + '” · ' + (days ? days + 'd' : 'all days');
+    if (follow) return sessions + ' · Live';
+    const anchor = capture();
+    const stamp = anchor && $(anchor.id)?.querySelector('.meta time');
+    return sessions + (stamp ? ' · ' + stamp.firstChild.textContent : '');
+  }
+  function saveStop(url) {
+    const label = stopLabel();
+    stops.set(step, label);
+    if (location.pathname + location.search !== url)
+      history.replaceState(history.state, '', url);
+    if (window.navigation?.currentEntry && navigation.currentEntry.getState()?.scrollLabel !== label)
+      navigation.updateCurrentEntry({state:{scrollStep:step, scrollLabel:label}});
+  }
   function remember() {
     clearTimeout(saveTimer);
     if (!rows.length) return;
-    const url = address(focus, query, selected, true);
-    if (location.pathname + location.search !== url)
-      history.replaceState(history.state, '', url);
+    saveStop(address(focus, query, selected, true));
   }
   function navigate(url, search = false) {
     remember();
     if (location.pathname + location.search === url) return;
     history.pushState({scrollStep: ++step, search}, '', url);
+    for (const index of stops.keys()) if (index >= step) stops.delete(index);
     lastStep = step;
     restore();
   }
@@ -592,6 +619,7 @@
         else if (!follow) tail();
       }
       syncFollow();
+      if (!dir) saveStop(location.pathname + location.search);
     } catch (err) {
       if (version !== epoch) return;
       $('error').textContent = err.message + ' Reload to retry or sign in again.';
@@ -608,6 +636,7 @@
     }
   }
   function restore() {
+    closeHistory();
     clearTimeout(saveTimer);
     step = history.state?.scrollStep || 0;
     lastStep = Math.max(step, lastStep);
@@ -637,8 +666,62 @@
     sessions(); artifacts();
     status(); load();
   }
-  $('back').onclick = () => history.back();
-  $('forward').onclick = () => history.forward();
+  const historyList = $('history-list');
+  let holdTimer, opener;
+  function closeHistory() {
+    clearTimeout(holdTimer);
+    historyList.hidden = true;
+    opener?.setAttribute('aria-expanded', 'false');
+    opener = null;
+  }
+  function showHistory(button, delta) {
+    if (button.disabled) return;
+    closeHistory();
+    opener = button;
+    const items = [];
+    for (let i = step + delta; i >= 0 && i <= lastStep; i += delta) {
+      const n = Math.abs(i - step);
+      const item = node('button', stops.get(i) || n + (delta < 0 ? ' back' : ' forward'));
+      item.onclick = () => jump(i - step);
+      items.push(item);
+    }
+    historyList.replaceChildren(...items);
+    historyList.hidden = false;
+    historyList.scrollTop = 0;
+    const rect = button.getBoundingClientRect();
+    historyList.style.left = Math.max(4, Math.min(rect.left, innerWidth - historyList.offsetWidth - 6)) + 'px';
+    historyList.style.top = rect.bottom + 4 + 'px';
+    button.setAttribute('aria-expanded', 'true');
+    items[0]?.focus({preventScroll:true});
+  }
+  function jump(delta) {
+    closeHistory();
+    remember();
+    history.go(delta);
+  }
+  for (const [button, delta] of [[$('back'), -1], [$('forward'), 1]]) {
+    button.onpointerdown = e => {
+      if (e.button === 0) holdTimer = setTimeout(() => showHistory(button, delta), 400);
+    };
+    button.onpointerup = button.onpointercancel = button.onpointerleave = () => clearTimeout(holdTimer);
+    button.oncontextmenu = e => e.preventDefault();
+    button.onclick = () => { if (opener !== button) jump(delta); };
+    button.onkeydown = e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); showHistory(button, delta); }
+    };
+  }
+  historyList.onkeydown = e => {
+    if (e.key === 'Escape') { opener.focus(); closeHistory(); }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      (e.key === 'ArrowUp' ? e.target.previousElementSibling : e.target.nextElementSibling)?.focus();
+    }
+  };
+  document.addEventListener('pointerdown', e => {
+    if (opener && !historyList.contains(e.target) && !opener.contains(e.target)) closeHistory();
+  });
+  window.addEventListener('blur', closeHistory);
+  window.addEventListener('resize', closeHistory);
   $('previous-match').onclick = () => stepMatch(-1);
   $('next-match').onclick = () => stepMatch(1);
   $('distilled').onclick = () => {
@@ -663,8 +746,8 @@
   };
   const narrow = matchMedia('(max-width: 1160px)');
   function placeScope() {
-    if (narrow.matches) document.querySelector('.actions').prepend($('scope'));
-    else document.querySelector('.days').before($('scope'));
+    if (narrow.matches) document.querySelector('.actions').prepend($('search-window'));
+    else $('q').after($('search-window'));
   }
   narrow.addEventListener('change', placeScope);
   placeScope();
@@ -684,14 +767,15 @@
     } else {
       searchAny = any;
       searchScope();
-      history.replaceState(history.state, '', address(focus, query, selected, true));
+      saveStop(address(focus, query, selected, true));
     }
   }
   $('search-selected').onclick = () => setScope(false);
   $('search-any').onclick = () => setScope(true);
   function daysLabel() {
     const value = $('days').valueAsNumber;
-    $('days-label').textContent = value === 1 ? 'day back' : value === 0 ? 'all days' : 'days back';
+    $('days-back').hidden = value === 0;
+    $('days-label').textContent = value === 1 ? 'day' : value === 0 ? 'all days' : 'days';
   }
   $('days').oninput = daysLabel;
   $('days').onchange = () => {
