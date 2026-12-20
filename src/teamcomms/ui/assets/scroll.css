@@ -28,9 +28,10 @@ button[aria-pressed=true] { color: #bcddff; border-color: #699aca; background: #
 button:disabled { opacity: .5; cursor: default }
 #distilled:before { content: '✓ '; visibility: hidden }
 #distilled[aria-pressed=true]:before { visibility: visible }
-#live { color: #ffd393 }
+#live { color: inherit }
+#pending { color: #ffd393; font-weight: bold }
 #live[aria-pressed=true] { background: #1d382f; color: var(--mint); border-color: #437961 }
-#live:before { content: "● "; font-size: 10px }
+#live[aria-pressed=true]:before { content: "● "; font-size: 10px }
 form { flex-wrap: nowrap; min-width: 0 }
 input { width: 28ch; min-width: 60px; background: #15171a; padding: 3px 8px }
 .band { margin-top: 6px; font-size: 12px; align-items: baseline; flex-wrap: nowrap }

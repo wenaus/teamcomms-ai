@@ -166,6 +166,7 @@ def check():
         expect(page.locator('article')).to_have_count(1)
         expect(page.locator('strong mark')).to_have_text('momenta')
         assert copy_all().split('\n\n', 1)[1] == turns[3]['text']
+        expect(page.locator('#live-label')).to_contain_text('ago')
         page.get_by_text('Context', exact=True).click()
         expect(page.locator('#turn-3.expanded')).to_be_visible()
         page.click('#resume')
@@ -199,10 +200,13 @@ def check():
         turns.append(dict(turns[-1], id='181', time=turns[-1]['time']+1))
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         expect(page.locator('#turn-181')).to_be_attached()
+        expect(page.locator('#live-label')).to_contain_text('ago')
+        expect(page.locator('#pending')).to_have_text('+1')
         assert abs(main.evaluate('el => el.scrollTop') - pos) < 2
         assert main.evaluate(distance) > 12
         main.evaluate('el => el.scrollTop = el.scrollHeight')
         expect(page.locator('#live')).to_have_attribute('aria-pressed', 'true')
+        expect(page.locator('#live')).to_have_text('Live')
         turns.append(dict(turns[-1], id='182', time=turns[-1]['time']+1))
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         expect(page.locator('#turn-182')).to_be_attached()
@@ -229,6 +233,17 @@ def check():
         expect(page.locator('#turn-182')).to_be_attached()
         page.goto(saved)
         check_reading_place()
+        turns.append(dict(turns[-1], id='extra1', time=turns[-1]['time']+1))
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(page.locator('#pending')).to_have_text('+1')
+        turns.append(dict(turns[-1], id='extra2', time=turns[-1]['time']+1))
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(page.locator('#pending')).to_have_text('+2')
+        check_reading_place()
+        expect(page.locator('#turn-extra2')).to_have_count(0)
+        page.click('#pending')
+        expect(page.locator('#turn-extra2')).to_be_attached()
+        expect(page.locator('#live')).to_have_text('Live')
         turns.extend([
             dict(turns[0], id='183', time=2000000000, text='First.'),
             dict(turns[2], id='184', time=2000000001),

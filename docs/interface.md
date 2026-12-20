@@ -49,8 +49,11 @@ Markdown. **copy_scrollpoint** copies a URL to the turn in context. When the
 host supplies an entry URL, **copy_link** copies it. Scroll toward either
 end to load more turns. Scrolling up pauses
 automatic scrolling. Returning to the bottom of the list resumes it.
-**Live** returns to the latest turns. The visible live
-page checks for new turns every five seconds.
+At the bottom, **Live** is green. While you read earlier dialog or search,
+the same button shows how long ago the latest turn arrived in the selected
+sessions. A yellow **+2** means two new turns have arrived. Click the button
+to return to live and clear the count. Scroll checks every five seconds
+while the page is visible.
 
 **Back** and **Forward** use browser history. A trip to **Live**, a session
 selection, a search or a jump to a match's context creates a history entry.

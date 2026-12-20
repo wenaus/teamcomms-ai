@@ -14,6 +14,7 @@
   let expandAll = false, exceptions = new Set();
   const canCollapse = () => expandAll || exceptions.size > 0 || unfolded.size > 0;
   let before = false, after = false, follow = false, busy = false, epoch = 0, pending = 0;
+  let latest = 0, watchFrom = '';
   let distilled = true, query = '', focus = '';
   const node = (tag, text, cls) => {
     const n = document.createElement(tag);
@@ -98,9 +99,14 @@
     lastStep = step;
     restore();
   }
-  function status() {
+  function liveStatus() {
     $('live').setAttribute('aria-pressed', follow);
-    $('live').textContent = pending ? 'Live +' + pending : 'Live';
+    $('live-label').textContent = follow || !latest ? 'Live' : ago(latest);
+    $('pending').textContent = pending ? ' +' + pending : '';
+    $('live').title = follow ? 'Following new turns' : 'Age of the latest turn. Click to return to live.';
+  }
+  function status() {
+    liveStatus();
     $('count').textContent = !rows.length && busy ? 'Loading…' :
       rows.length + (query ? (rows.length === 1 ? ' match' : ' matches') : (rows.length === 1 ? ' turn' : ' turns'));
     $('count').title = query ? 'Matching turns loaded' : 'Loaded turns, including grouped and filtered turns';
@@ -127,6 +133,7 @@
     return el;
   }
   function updateAges() {
+    liveStatus();
     for (const el of document.querySelectorAll('#sessions time.age, .meta time > .age')) {
       const label = ago(el.dataset.stamp);
       if (el.textContent !== label) el.textContent = label;
@@ -463,10 +470,14 @@
     if (busy) return;
     const version = epoch;
     const poll = dir === 'poll';
+    const watching = poll && (after || query);
     const params = new URLSearchParams();
     for (const s of selected) params.append('session', s);
-    if (query) params.set('q', query);
-    if (dir === 'before') params.set('before', rows[0].id);
+    if (query && !watching) params.set('q', query);
+    if (watching) {
+      // Keep new turns separate from a historical window or a search.
+      if (watchFrom) params.set('after', watchFrom);
+    } else if (dir === 'before') params.set('before', rows[0].id);
     else if (dir && rows.length) {
       // Re-read a small overlap. Different sessions can deliver turns out of order.
       const offset = poll && rows.length > 1 ? Math.min(12, rows.length - 1) : 0;
@@ -489,11 +500,19 @@
       const seen = new Map(rows.map(r => [r.id, r]));
       const incoming = data.turns.filter(r => !seen.has(r.id));
       let changed = false;
+      const prior = latest;
       for (const [id, s] of Object.entries(data.sessions)) {
+        if ((!dir || poll) && (!selected.size || selected.has(id))) latest = Math.max(latest, s.latest || 0);
         const previous = names.get(id);
         if (previous && previous.latest > s.latest) continue;
         if (!previous || previous.latest !== s.latest || previous.name !== s.name) changed = true;
         names.set(id, s);
+      }
+      if (watching) {
+        pending += watchFrom ? data.turns.length : data.turns.filter(r => r.time > prior).length;
+        if (data.turns.length) watchFrom = data.turns.at(-1).id;
+        if (changed) sessions();
+        return;
       }
       if (poll && !incoming.length) {
         if (changed) {
@@ -559,6 +578,7 @@
     unfolded = new Set((p.get('groups') || '').split(',').filter(Boolean));
     reading = p.get('at') ? {turn:p.get('at').replace(/^gap-/, ''), offset:Number(p.get('offset')) || 0} : null;
     epoch++; busy = false; rows = []; pending = 0; before = after = false;
+    latest = 0; watchFrom = '';
     follow = !query && !focus && !reading;
     $('q').value = query;
     $('turns').replaceChildren();
@@ -601,7 +621,7 @@
   });
   main.addEventListener('scrollend', remember);
   function poll() {
-    if (!document.hidden && !query && !after && getSelection().isCollapsed) load('poll');
+    if (!document.hidden && getSelection().isCollapsed) load('poll');
   }
   document.addEventListener('visibilitychange', poll);
   window.addEventListener('popstate', restore);
