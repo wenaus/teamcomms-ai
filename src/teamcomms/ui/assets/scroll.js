@@ -217,12 +217,14 @@
   }
   function capture() {
     const y = main.getBoundingClientRect().top;
-    const el = document.elementFromPoint(main.getBoundingClientRect().left + 18, y + 2)?.closest('article,details');
-    return el && {id:el.id, y:el.getBoundingClientRect().top - y};
+    // At the very top the pointer can fall on the paging control.
+    const el = document.elementFromPoint(main.getBoundingClientRect().left + 18, y + 2)?.closest('article,details')
+      || $('turns').firstElementChild;
+    return el && {id:el.id, y:el.getBoundingClientRect().top};
   }
   function restorePosition(anchor) {
     const el = anchor && $(anchor.id);
-    if (el) main.scrollTop += el.getBoundingClientRect().top - main.getBoundingClientRect().top - anchor.y;
+    if (el) main.scrollTop += el.getBoundingClientRect().top - anchor.y;
   }
   function draw(anchor) {
     const content = document.createDocumentFragment();
@@ -248,6 +250,11 @@
     sessions(); artifacts(); status();
     if (follow) tail(); else restorePosition(anchor);
   }
+  function loadNearEdge() {
+    if (busy || follow || !rows.length || main.scrollHeight <= main.clientHeight) return;
+    if (before && main.scrollTop < 200) load('before');
+    else if (after && main.scrollHeight - main.scrollTop - main.clientHeight < 200) load('after');
+  }
   async function load(dir = '') {
     if (busy) return;
     const version = epoch;
@@ -264,6 +271,8 @@
     else if (focus || history.state?.result) params.set('turn', focus || history.state.result);
     busy = true;
     if (!poll) status();
+    if (dir === 'before') $('older').textContent = 'Loading earlier turns…';
+    if (dir === 'after') $('newer').textContent = 'Loading later turns…';
     try {
       const res = await fetch(feed + '?' + params, {cache:'no-store', redirect:'error'});
       if (!res.ok) throw Error(res.status === 400 ? 'Turn unavailable in this selection.' : 'Dialog unavailable (' + res.status + ').');
@@ -308,7 +317,14 @@
       $('error').textContent = err.message + ' Reload to retry or sign in again.';
       $('error').hidden = false;
     } finally {
-      if (version === epoch) { busy = false; status(); }
+      if (version === epoch) {
+        busy = false;
+        $('older').textContent = 'Earlier turns';
+        $('newer').textContent = 'Later turns';
+        status();
+        // A scroll event can arrive while the live refresh is in flight.
+        if (poll && $('error').hidden) loadNearEdge();
+      }
     }
   }
   function start() {
@@ -354,6 +370,7 @@
   $('q').onsearch = () => { if (!$('q').value && query) { query = ''; restart(); } };
   main.addEventListener('scroll', () => {
     if (follow && main.scrollHeight - main.scrollTop - main.clientHeight > 24) { follow = false; status(); }
+    loadNearEdge();
   });
   function poll() {
     if (!document.hidden && !query && !focus && getSelection().isCollapsed) {

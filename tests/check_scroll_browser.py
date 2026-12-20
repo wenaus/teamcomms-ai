@@ -29,11 +29,20 @@ def check():
         elif url.path == '/feed':
             args = parse_qs(url.query)
             values = [r for r in turns if r['session'] in args.get('session', ['ops','analysis'])
-                      and args.get('q',[''])[0] in r['text'] and int(r['id']) > int(args.get('after',[-1])[0])]
+                      and args.get('q',[''])[0] in r['text']]
+            if 'turn' in args:
+                at = next(i for i, r in enumerate(values) if r['id'] == args['turn'][0])
+                start, end = max(0, at-30), at+31
+            elif 'after' in args:
+                start = next(i for i, r in enumerate(values) if r['id'] == args['after'][0]) + 1
+                end = start+60
+            else:
+                end = next((i for i, r in enumerate(values) if r['id'] == args.get('before',[None])[0]), len(values))
+                start = max(0, end-60)
             sessions = {s:{'name':s, 'latest':max(t['time'] for t in turns if t['session'] == s)}
                         for s in ['analysis','ops']}
-            route.fulfill(json={'turns':values, 'sessions':sessions,
-                                'before':False, 'after':False})
+            route.fulfill(json={'turns':values[start:end], 'sessions':sessions,
+                                'before':start > 0, 'after':end < len(values)})
         else:
             route.abort()
 
@@ -78,6 +87,20 @@ def check():
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         expect(page.locator('#turn-6')).to_be_visible()
         expect(page.locator('#sessions button').nth(1)).to_contain_text('analysis')
+        turns.extend(dict(turns[0], id=str(i), time=turns[-1]['time']+1) for i in range(7,181))
+        page.goto('https://scroll.test/scroll?turn=90')
+        expect(page.locator('#turn-90.expanded')).to_be_visible()
+        expect(page.locator('article')).to_have_count(61)
+        y = page.evaluate('''() => {
+            document.querySelector('main').scrollTop = 0;
+            return document.querySelector('#turn-60').getBoundingClientRect().top;
+        }''')
+        expect(page.locator('#turn-0')).to_be_attached()
+        assert abs(page.locator('#turn-60').bounding_box()['y'] - y) < 2
+        page.locator('main').evaluate('el => el.scrollTop = el.scrollHeight - el.clientHeight - 100')
+        expect(page.locator('#turn-180')).to_be_attached()
+        expect(page.locator('article')).to_have_count(181)
+        expect(page.locator('#turn-90.expanded')).to_be_attached()
         assert not errors, errors
         assert page.evaluate('document.body.scrollWidth <= innerWidth')
         browser.close()
