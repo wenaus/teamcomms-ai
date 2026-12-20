@@ -30,7 +30,9 @@ def check():
             args = parse_qs(url.query)
             values = [r for r in turns if r['session'] in args.get('session', ['ops','analysis'])
                       and args.get('q',[''])[0] in r['text'] and int(r['id']) > int(args.get('after',[-1])[0])]
-            route.fulfill(json={'turns':values, 'sessions':{s:{'name':s} for s in ['analysis','ops']},
+            sessions = {s:{'name':s, 'latest':max(t['time'] for t in turns if t['session'] == s)}
+                        for s in ['analysis','ops']}
+            route.fulfill(json={'turns':values, 'sessions':sessions,
                                 'before':False, 'after':False})
         else:
             route.abort()
@@ -38,11 +40,18 @@ def check():
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM'))
         page = browser.new_page(viewport={'width': 520, 'height': 770})
+        page.context.grant_permissions(['clipboard-write', 'clipboard-read'])
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.route('**/*', respond)
         page.goto('https://scroll.test/scroll')
         expect(page.locator('article')).to_have_count(6)
+        expect(page.locator('#sessions button').nth(1)).to_contain_text('ops')
+        expect(page.locator('#sessions time').first).to_contain_text('ago')
+        page.click('#turn-3 .copy')
+        expect(page.locator('#turn-3 .copy')).to_have_text('Copied')
+        assert 'turn=3' in page.evaluate('navigator.clipboard.readText()')
+        assert not page.locator('#turn-3.expanded').count()
         expect(page.locator('details summary')).to_contain_text('1 filtered turn')
         page.click('#all')
         expect(page.locator('#turn-2')).to_be_visible()
@@ -52,8 +61,10 @@ def check():
         page.click('#turn-3 .text')
         expect(page.locator('#turn-3 .text a')).to_have_attribute('href','https://example.org/data')
         expect(page.locator('#links a')).to_have_text('Sample list')
-        page.get_by_role('button', name='analysis', exact=True).click()
+        assert 'Observer · analysis' in page.locator('#links a').get_attribute('title')
+        page.locator('#sessions button').filter(has_text='analysis').click()
         expect(page.locator('article')).to_have_count(5)
+        expect(page.locator('#sessions button').nth(1)).to_contain_text('ops')
         page.fill('#q', 'momenta')
         page.press('#q','Enter')
         expect(page.locator('article')).to_have_count(1)
@@ -63,9 +74,10 @@ def check():
         expect(page.locator('article')).to_have_count(1)
         page.click('#live')
         expect(page.locator('article')).to_have_count(5)
-        turns.append(dict(turns[0],id='6',text='More data'))
+        turns.append(dict(turns[0],id='6',time=turns[-1]['time']+10,text='More data'))
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         expect(page.locator('#turn-6')).to_be_visible()
+        expect(page.locator('#sessions button').nth(1)).to_contain_text('analysis')
         assert not errors, errors
         assert page.evaluate('document.body.scrollWidth <= innerWidth')
         browser.close()

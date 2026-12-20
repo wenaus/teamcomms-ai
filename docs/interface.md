@@ -13,15 +13,20 @@ and URL prefix.
 ## Scroll
 
 Open **Scroll** to follow recorded dialog beside a terminal. Select one or
-more sessions, or choose **All** in the Sessions row. The **Links** row
-collects web addresses from the turns on screen and elsewhere in the loaded
-history. Expand any preview to read the original text. **Distilled** folds
+more sessions, or choose **All** in the Sessions row. Sessions appear in
+order of their latest visible dialog turn, most recent first. Each shows
+how long ago that turn occurred. Expand any preview to read the original text.
+**Distilled** folds
 progress updates and routine records. Each folded group opens in place.
 **All** in the toolbar reveals them together.
 
+**Links in dialog** collects web addresses automatically from loaded turns
+outside the filtered groups. Each address appears once, in order of its
+latest mention. Hover over a link to see the speaker, session, time and URL.
+
 Search covers the selected sessions' accessible history, including folded
 turns. **Context** opens the conversation around a match. **Back to results**
-returns to the match. **Link** opens a turn in context with the same session
+returns to the match. **Copy link** copies a URL to the turn with the same session
 selection. **Live** returns to the latest turns. Scrolling up pauses automatic
 scrolling. The visible live page checks for new turns every five seconds.
 

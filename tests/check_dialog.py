@@ -183,7 +183,10 @@ def exercise(root):
     with TestClient(create_app()) as http:
         http.headers["Authorization"] = "Bearer " + token
         assert http.get("/scroll").status_code == 200
-        assert len(http.get("/api/scroll").json()["turns"]) == 3
+        scroll_data = http.get("/api/scroll").json()
+        assert len(scroll_data["turns"]) == 3
+        for sid, info in scroll_data["sessions"].items():
+            assert info["latest"] == max(t["time"] for t in scroll_data["turns"] if t["session"] == sid)
         hit = http.get("/api/scroll", params={"q": "canonical peer"}).json()["turns"]
         assert len(hit) == 1 and hit[0]["text"] == "Canonical peer content"
         assert len(http.get("/api/scroll", params={"turn": hit[0]["id"]}).json()["turns"]) == 3

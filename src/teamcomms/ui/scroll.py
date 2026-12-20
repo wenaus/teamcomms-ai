@@ -2,7 +2,7 @@
 from html import escape
 from pathlib import Path
 
-from django.db.models import Q
+from django.db.models import Max, Q
 
 
 ROOT = Path(__file__).parent
@@ -76,15 +76,16 @@ def team_feed(actor, params):
     if q:
         rows = rows.filter(content__icontains=q)
     batch, before, after = window(rows, params)
-    choices = {}
-    if not params.get('after') and not params.get('before'):
-        for sid, name, host in base.order_by('-id').values_list(
-                'session_id', 'session__name', 'session__host')[:240]:
-            choices[str(sid)] = {'name': name, 'host': host}
+    # Recency follows visible dialog across the session, even in search and history.
+    recent = base.order_by('-id').values('session_id')[:240]
+    included = {row.session_id for row in batch} | {UUID(s) for s in sessions}
+    activity = base.filter(Q(session_id__in=recent) | Q(session_id__in=included)).order_by().values_list(
+        'session_id', 'session__name', 'session__host').annotate(latest=Max('occurred_at'))
+    choices = {str(sid): {'name': name, 'host': host, 'latest': latest.timestamp()}
+               for sid, name, host, latest in activity}
     turns = []
     for row in batch:
         sid = str(row.session_id)
-        choices[sid] = {'name': row.session.name, 'host': row.session.host}
         turns.append(dict(id=str(row.pk), time=row.occurred_at.timestamp(), session=sid,
                           role=row.role, phase=row.phase, speaker=row.attribution.get('name') or row.role,
                           text=row.content, client=row.session.client))

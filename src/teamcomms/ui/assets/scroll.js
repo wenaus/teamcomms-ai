@@ -54,12 +54,21 @@
     $('compact').textContent = compact ? 'More' : 'Less';
     $('compact').setAttribute('aria-expanded', !compact);
   }
+  function ago(stamp) {
+    const seconds = Math.floor(Date.now() / 1000 - stamp);
+    if (seconds < 60) return 'just now';
+    if (seconds < 3600) return Math.floor(seconds / 60) + 'm ago';
+    if (seconds < 86400) return Math.floor(seconds / 3600) + 'h ago';
+    return Math.floor(seconds / 86400) + 'd ago';
+  }
+  function updateAges() {
+    for (const el of $('sessions').querySelectorAll('time')) el.textContent = ago(el.dataset.stamp);
+  }
   function sessions() {
     const items = [button('All', () => { selected.clear(); restart(); }, !selected.size)];
-    const seen = new Set();
-    for (const id of [...selected, ...names.keys()]) {
-      if (seen.has(id)) continue;
-      seen.add(id);
+    const ids = [...new Set([...names.keys(), ...selected])];
+    const last = id => names.get(id)?.latest || 0;
+    for (const id of ids.sort((a,b) => last(b) - last(a))) {
       const s = names.get(id) || {name:id,host:''};
       const b = button(s.name || id.slice(0, 8), () => {
         if (!selected.has(id) && selected.size === 30) return;
@@ -68,6 +77,14 @@
         restart();
       }, selected.has(id));
       b.title = [s.host, id].filter(Boolean).join(' · ');
+      if (s.latest) {
+        const age = node('time', ago(s.latest));
+        age.dataset.stamp = s.latest;
+        const when = new Date(s.latest * 1000);
+        age.dateTime = when.toISOString();
+        b.title += '\nLast dialog turn ' + when.toLocaleString();
+        b.append(' ', age);
+      }
       items.push(b);
     }
     $('sessions').replaceChildren(...items);
@@ -96,7 +113,8 @@
       for (const ref of row.refs) {
         if (found.has(ref.url)) continue;
         const a = link(ref.label, ref.url);
-        a.title = ref.url;
+        a.title = [row.speaker, names.get(row.session)?.name, new Date(row.time * 1000).toLocaleString()]
+          .filter(Boolean).join(' · ') + '\n' + ref.url;
         found.set(ref.url, a);
       }
     }
@@ -134,9 +152,24 @@
     const date = new Date(row.time * 1000);
     const stamp = node('time', date.toLocaleString('en-GB', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}));
     stamp.title = date.toString();
-    const permalink = link('Link', address(row.id));
+    const permalink = node('button', 'Copy link', 'copy');
+    permalink.title = 'Copy a link to this turn in Scroll with the current session selection';
+    permalink.onclick = async () => {
+      const url = new URL(address(row.id), location.href).href;
+      try {
+        await navigator.clipboard.writeText(url);
+        permalink.textContent = 'Copied';
+        setTimeout(() => { permalink.textContent = 'Copy link'; }, 1500);
+      } catch {
+        window.prompt('Copy this link to the turn', url);
+      }
+    };
     top.append(toggle, meta, stamp, permalink);
-    if (row.href) top.append(link('Entry', row.href));
+    if (row.href) {
+      const entry = link('Entry ↗', row.href);
+      entry.title = 'Open the original TJAI entry in a new tab';
+      top.append(entry);
+    }
     if (query) {
       const context = node('button','Context');
       context.onclick = () => {
@@ -239,9 +272,18 @@
       $('error').hidden = true;
       const seen = new Set(rows.map(r => r.id));
       const incoming = data.turns.filter(r => !seen.has(r.id));
-      if (poll && !incoming.length) return;
+      let changed = false;
+      for (const [id, s] of Object.entries(data.sessions)) {
+        const previous = names.get(id);
+        if (previous && previous.latest > s.latest) continue;
+        if (!previous || previous.latest !== s.latest || previous.name !== s.name) changed = true;
+        names.set(id, s);
+      }
+      if (poll && !incoming.length) {
+        if (changed) sessions();
+        return;
+      }
       const anchor = dir && capture();
-      for (const [id, s] of Object.entries(data.sessions)) names.set(id, s);
       const batch = incoming.map(r => ({...r, refs:references(r.text)}));
       if (dir === 'before') { rows.unshift(...batch); before = data.before; }
       else if (dir && rows.length) {
@@ -328,5 +370,6 @@
     selected = new Set(saved.sessions || []);
   } catch { /* Use defaults when browser storage is unavailable. */ }
   restore();
+  setInterval(updateAges, 15000);
   setInterval(poll, 5000);
 })();
