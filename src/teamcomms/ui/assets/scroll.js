@@ -604,8 +604,8 @@
     return content;
   }
   function artifacts() {
+    if (subject) return topicUI.showReferences();
     const found = new Map();
-    if (subject) topicUI?.artifacts(found);
     for (let i = rows.length - 1; i >= 0; --i) {
       const row = rows[i];
       if (fold(row)) continue;
@@ -618,7 +618,8 @@
       }
     }
     $('sources').hidden = !found.size;
-    $('links-label').textContent = subject ? 'Artifacts' : distilled ? 'Selected links' : 'All links';
+    $('links-label').title = 'Links in the loaded turns. Turn off Distilled to see them all.';
+    $('links-label').textContent = distilled ? 'Selected links' : 'All links';
     $('links').replaceChildren(...found.values());
   }
   function routineUpdate(r) {
@@ -1065,6 +1066,8 @@
     step = history.state?.scrollStep || 0;
     lastStep = Math.max(step, lastStep);
     const p = new URLSearchParams(location.search);
+    topicUI?.reset();
+    $('sources').hidden = true;
     subject = topicUI && p.get('topic') || '';
     query = p.get('q') || '';
     match = query ? p.get('match') || '' : '';

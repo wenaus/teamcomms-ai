@@ -13,7 +13,77 @@ window.scrollTopics = function ({node, link, open, reload, report}) {
   const error = node('div', undefined, 'topic-error');
   error.setAttribute('role', 'alert');
   let current = '', topics = new Map(), all = false, signature = '', dragging = '', busy = false;
-  let products = {};
+  const summary = node('div');
+  summary.id = 'topic-summary';
+  summary.hidden = true;
+  document.getElementById('bands').append(summary);
+  const sources = document.getElementById('sources');
+  const list = document.getElementById('links');
+  let display = 'artifacts', dataForTopic = null;
+  function productLink(url, title) {
+    try {
+      const u = new URL(url);
+      if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password) return null;
+      const a = link(title, u.href);
+      a.title = u.href;
+      return a;
+    } catch { return null; }
+  }
+  function showReferences() {
+    if (!dataForTopic) return;
+    const fragment = document.createDocumentFragment();
+    const raw = display === 'links';
+    if (raw) {
+      for (const [url, label] of Object.entries(dataForTopic.links)) {
+        const a = productLink(url, label);
+        if (a) fragment.append(a);
+      }
+    } else if (display) {
+      for (const ref of dataForTopic.artifacts) {
+        const a = productLink(ref.url, ref.title);
+        if (!a) continue;
+        const group = node('span', undefined, 'product');
+        const origin = new URL(location.pathname, location.href);
+        origin.searchParams.set('turn', ref.turn);
+        const source = link('↩', origin.href);
+        source.title = 'Open the source conversation';
+        source.setAttribute('aria-label', source.title + ' · ' + ref.title);
+        group.append(a, source);
+        fragment.append(group);
+      }
+    }
+    sources.hidden = !fragment.childElementCount;
+    list.replaceChildren(fragment);
+    const label = document.getElementById('links-label');
+    label.textContent = raw ? 'All links' : 'Artifacts';
+    label.title = raw ? 'Links throughout this topic' : 'References selected during the conversation';
+  }
+  function titleLine() {
+    const t = topics.get(current);
+    summary.hidden = !t || !dataForTopic;
+    if (summary.hidden) return;
+    const stats = dataForTopic.stats;
+    function count(n, unit) { return n + ' ' + unit + (n === 1 ? '' : 's'); }
+    const day = stamp => new Date(stamp*1000).toLocaleDateString('en-GB',
+      {day:'numeric', month:'short', year:'numeric'});
+    const period = stats.count ? [...new Set([day(stats.first), day(stats.last)])].join(' – ') : '';
+    const meta = [count(stats.count, 'turn'), count(stats.sessions, 'session'), period].filter(Boolean);
+    summary.replaceChildren(node('strong', t.name),
+      button('Edit', () => editor({topic:t})),
+      button('Clear', () => open(''), 'Clear topic filter'),
+      node('span', meta.join(' · ')));
+    for (const [mode, label, n] of [['artifacts', 'Artifacts', dataForTopic.artifacts.length],
+        ['links', 'All links', Object.keys(dataForTopic.links).length]]) {
+      const b = button(label + ' (' + n + ')', () => {
+        display = display === mode ? '' : mode;
+        titleLine();
+        showReferences();
+      });
+      b.disabled = !n;
+      b.setAttribute('aria-pressed', !!n && mode === display);
+      summary.append(b);
+    }
+  }
   function button(label, action, title) {
     const b = node('button', label);
     b.type = 'button';
@@ -115,10 +185,7 @@ window.scrollTopics = function ({node, link, open, reload, report}) {
     const items = [...topics.values()];
     const active = items.filter(t => t.id !== current && t.latest >= Date.now()/1000 - 86400).slice(0, 8);
     const filter = topics.get(current);
-    if (filter) {
-      list.append(chip(filter, true), button('Edit', () => editor({topic:filter})),
-        button('× Clear', () => open(''), 'Return to all dialog'));
-    }
+    if (filter) list.append(chip(filter, true));
     for (const t of all ? items : active) if (t.id !== current) list.append(chip(t, false));
     if (items.length > active.length + Number(!!filter)) list.append(
       button(all ? 'Active' : 'All (' + items.length + ')', () => { all = !all; draw(); }));
@@ -131,25 +198,23 @@ window.scrollTopics = function ({node, link, open, reload, report}) {
     editing: () => dialog.open || !!dragging,
     update(data, id) {
       if (!data) return;
-      products = data.artifacts;
-      const next = JSON.stringify([id, data.items]);
+      if (current !== id) display = 'artifacts';
+      const next = JSON.stringify([id, data]);
       if (next === signature || dragging) return;
       signature = next;
       current = id;
+      dataForTopic = id && data.stats ? data : null;
       topics = new Map(data.items.map(t => [t.id, t]));
       draw();
+      titleLine();
+      showReferences();
     },
-    artifacts(found) {
-      for (const [url, title] of Object.entries(products)) {
-        try {
-          const u = new URL(url);
-          if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password) continue;
-          const a = link(title, u.href);
-          a.title = u.href;
-          found.set(u.href, a);
-        } catch { /* Skip malformed destinations. */ }
-      }
+    reset() {
+      summary.hidden = true;
+      dataForTopic = null;
+      signature = '';
     },
+    showReferences,
     decorate(article, top, parts) {
       const row = parts[0];
       if (!row.topicEligible) return;

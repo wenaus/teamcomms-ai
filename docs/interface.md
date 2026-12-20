@@ -245,8 +245,11 @@ no topic controls. The host owns access checks, persistence and scheduling.
 The library never sends dialog to a discovery service.
 
 The feed supplies `topics.items` in activity order with string IDs, names,
-counts, automatic origin and latest timestamps. `topics.artifacts` maps URLs
-to titles from the whole selected history. Turns that accept topics set
+counts, automatic origin and latest timestamps. On a selected topic,
+`topics.artifacts` lists deliberately selected references with URL, title and
+source turn. `topics.links` maps all recognized URLs to link text across the
+whole history. Keep these separate. `topics.stats` gives the turn count,
+session count, first and last times for the pinned title line. Turns that accept topics set
 `topicEligible` and list `subjects` with id, explicit flag and reason.
 The host applies the `topic` query parameter before search and paging. POST
 actions are create, rename, discard, merge, assign and remove.
