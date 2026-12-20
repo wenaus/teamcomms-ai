@@ -36,7 +36,13 @@ input { width: 28ch; min-width: 60px; background: #15171a; padding: 3px 8px }
 .band > span { color: var(--muted); min-width: 8ch }
 .band > div { display: flex; gap: 4px; flex-wrap: wrap; max-height: 86px; overflow: auto }
 #sessions time { color: var(--muted); font-size: 11px; pointer-events: none }
-#sessions .pinned::before { content: '📌 '; font-size: 11px }
+#sessions .pinned::before {
+  content: ''; display: inline-block; width: 12px; height: 15px;
+  margin-right: 6px; vertical-align: -3px; transform: rotate(40deg);
+  background: var(--mint);
+  clip-path: polygon(14% 0, 86% 0, 86% 13%, 76% 13%, 80% 43%, 100% 57%, 100% 64%,
+                     57% 64%, 50% 100%, 43% 64%, 0 64%, 0 57%, 20% 43%, 24% 13%, 14% 13%);
+}
 #links a { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--link) }
 #count { font-size: 11px; color: var(--muted); margin-left: 4px }
 #resume { margin-left: calc(var(--section-gap) - 6px) }
