@@ -11,6 +11,25 @@ async function directory(api, showError) {
   };
   const join = parts => parts.filter(Boolean).join(' · ');
   const time = stamp => stamp && new Date(stamp).toLocaleString();
+  if ($('people-view')) {
+    const {people} = await api('/api/people');
+    const count = people.filter(p => p.sessions.length).length;
+    $('people-status').textContent = count + ' of ' + people.length + ' members have online sessions';
+    for (const person of people) {
+      const row = add($('member-list'), 'section', '', 'session');
+      row.id = 'person-' + person.id;
+      const heading = add(row, 'strong', person.name);
+      if (!person.sessions.length) add(heading, 'small', 'No online sessions');
+      for (const s of person.sessions) {
+        const line = add(row, 'div', '', 'row');
+        const link = add(line, 'a', s.name || s.client);
+        link.href = location.pathname.replace(/people$/, 'sessions') + '#session-' + s.id;
+        add(line, 'small', join([s.host, s.client, s.state]));
+      }
+    }
+    $(location.hash.slice(1))?.scrollIntoView({block:'center'});
+    return;
+  }
   if ($('directory-view')) {
     const more = $('more-sessions'), refresh = $('refresh-sessions'), list = $('session-list');
     let next;
@@ -21,6 +40,11 @@ async function directory(api, showError) {
         if (!offset) list.replaceChildren();
         for (const s of page.sessions) {
           const row = add(list, 'details', '', 'session');
+          row.id = 'session-' + s.session_id;
+          if (location.hash === '#' + row.id) {
+            row.open = true;
+            row.scrollIntoView({block:'center'});
+          }
           const title = add(row, 'summary', join([s.name || s.participant_name, s.host, s.client, s.state]));
           add(title, 'small', join([s.operator_name, time(s.last_seen)]));
           add(row, 'p', join([s.participant_name, s.model, s.delivery_mode]));

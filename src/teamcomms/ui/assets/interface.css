@@ -49,7 +49,7 @@ small, #entry-label, #board-team, #session-count, .metadata, .title-label { colo
   display:block; padding:8px 10px; border-bottom:1px solid var(--line);
   border-left:2px solid transparent; scroll-margin-top:5rem;
 }
-.entry-row:hover, .entry-row[aria-current], .session[open] {
+.entry-row:hover, .entry-row[aria-current], .session[open], .session:target {
   background:var(--panel); border-left-color:var(--accent); text-decoration:none;
 }
 .entry-row small, .session small { margin-left:14px; display:inline-block }

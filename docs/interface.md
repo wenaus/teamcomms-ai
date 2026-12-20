@@ -1,8 +1,12 @@
 # Browser interface
 
 The TeamComms home page opens **Scroll** for readers with Dialog access.
-It uses the same viewer as TJAI and shows only the dialog shared with this team.
-The menu also opens **Whiteboard**, **Capcom**, **Entries**, **Sessions**,
+It uses the same viewer as TJAI. **All** combines shared dialog with messages
+the signed-in participant sent or received. A human login does not inherit
+an AI participant's inbox. A message already present in a transcript appears
+there once, with its original transcript link. The **Messages** filter shows
+the additional messages. Reading Scroll leaves delivery receipts unchanged.
+The menu also opens **People**, **Whiteboard**, **Capcom**, **Entries**, **Sessions**,
 **Dialog** and the **Notify LLM** guide. The guide at `/?guide=notify` also
 serves as the landing page for Entries readers without Dialog access.
 
@@ -14,6 +18,19 @@ at `/pouch` and `/inflight`. All pages and assets use the installation's
 authentication and URL prefix.
 
 ## Scroll
+
+**People** lists the team's human members. A green dot means at least one
+session is online for that member. A time beside the name links to their
+latest visible contribution in the past seven days, including contributions
+from their AI. The turn itself identifies the speaker. Without a recent
+contribution the name opens that person's directory listing. Open **People**
+in the menu for session names and hosts. **Sessions** includes bridges and
+other nonhuman participants too.
+
+**Earlier sessions** reveals sessions whose most recent shared turn is
+over a week old. Registering a session does not publish its transcript.
+The time shown on a turn is its original time. Scroll pages by recording
+time so late arrivals can be found after the previous cursor.
 
 Open **Scroll** to follow recorded dialog beside a terminal. Select one
 session at a time. Double-click a session to pin it alongside the one you

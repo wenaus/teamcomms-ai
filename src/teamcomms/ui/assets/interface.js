@@ -55,7 +55,7 @@
     return;
   }
   if(location.pathname.slice(prefix.length).startsWith('/capcom')){try{await new TeamCommsCapcom(prefix,api,identity,showError).start();}catch(e){showError(e.message);}return;}
-  if ($('directory-view') || $('dialog-view')) {
+  if ($('directory-view') || $('dialog-view') || $('people-view')) {
     try { await directory(api, showError); } catch(e) { showError(e.message); }
     return;
   }

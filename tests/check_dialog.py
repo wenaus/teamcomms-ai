@@ -194,6 +194,26 @@ def exercise(root):
         from teamcomms.ui.scroll import team_feed
         from starlette.datastructures import QueryParams
         assert len(team_feed(unrelated, QueryParams())["turns"]) == 2
+        new_id = uuid4()
+        send_message(sender, SendMessage(message_id=new_id, sender_session_id=native_sender,
+            audience={"session_ids": [target]}, content="Recent inbox item"))
+        key = "m-" + str(new_id)
+        fresh = team_feed(actor, QueryParams())
+        assert len(fresh["turns"]) == 4 and fresh["turns"][-1]["id"] == key
+        assert fresh["people"][0]["turn"] == key and fresh["people"][0]["via_ai"]
+        assert len(http.get("/api/people").json()["people"][0]["sessions"]) == 2
+        assert len(team_feed(actor, QueryParams(before=key))["turns"]) == 3
+        assert len(team_feed(actor, QueryParams(session="_messages", q="inbox"))["turns"]) == 1
+        assert len(team_feed(actor, QueryParams(turn=key))["turns"]) == 4
+        for other in (unrelated, replace(actor, scopes=actor.scopes - {"comms:read"})):
+            private = team_feed(other, QueryParams())
+            assert key not in json.dumps(private) and "_messages" not in private["sessions"]
+            try:
+                team_feed(other, QueryParams(turn=key))
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("Private message visible through turn lookup")
         assert http.get("/api/dialog", params={"host": "test"}).status_code == 200
         assert http.post("/api/dialog/events", json=request.model_dump(mode="json")).status_code == 200
         assert http.post("/api/dialog/bootstrap", json={"max_chars": 999}).status_code == 400

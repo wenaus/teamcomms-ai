@@ -57,7 +57,7 @@ def routes(browser_csrf_url=None):
             if path == '/' and not request.query_params.get('guide') and 'dialog:read' in actor.scopes:
                 return await dialog_scroll(request)
             scope = {'capcom': 'capcom:read', 'inflight': 'inflight:read', 'dialog': 'dialog:read',
-                     'sessions': 'directory:read'}.get(path.strip('/').split('/')[0], 'entries:read')
+                     'people': 'directory:read', 'sessions': 'directory:read'}.get(path.strip('/').split('/')[0], 'entries:read')
             actor.require(scope)
             prefix = request.scope.get('root_path', '').rstrip('/')
             settings = {'prefix': prefix, 'csrf_url': browser_csrf_url}
@@ -83,6 +83,13 @@ def routes(browser_csrf_url=None):
                                            head_html="<style>" + (ROOT / "assets/menu.css").read_text() + "</style>"), headers=SECURITY_HEADERS)
         except AccessError as error:
             return JSONResponse({"error": str(error)}, status_code=error.status)
+
+    async def people(request):
+        try:
+            members = await invoke(scroll.directory_people)
+            return JSONResponse({'people': members}, headers=SECURITY_HEADERS)
+        except AccessError as error:
+            return JSONResponse({'error': str(error)}, status_code=error.status)
 
     async def scroll_feed(request):
         try:
@@ -142,6 +149,7 @@ def routes(browser_csrf_url=None):
 
     return [Route('/', page), Route('/entries', page), Route('/entries/{entry_id:uuid}', page), Route('/pouch', page),
             Route('/capcom', page), Route('/capcom/{topic_id:uuid}', page), Route('/inflight', page), Route('/inflight/{entry_id:uuid}', page), Route('/sessions', page), Route('/dialog', page),
+            Route('/people', page), Route('/api/people', people),
             Route('/scroll', dialog_scroll), Route('/api/scroll', scroll_feed),
             Route('/dialog/sharing/{session_id:uuid}', sharing_page),
             Route('/api/entries/render', render, methods=['POST']),

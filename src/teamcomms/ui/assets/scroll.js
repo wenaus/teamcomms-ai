@@ -472,19 +472,64 @@
     dialog.showModal();
     $('board-text').focus();
   }
+  let teamMembers, showEarlier = false;
+  const week = 7 * 86400;
+  function peopleBand(data) {
+    if (!data.people) return;
+    const directory = feed.replace(/\/api\/scroll$/, '/people');
+    $('directory-link').href = directory;
+    $('member-row').hidden = false;
+    const last = Math.max(0, ...Object.values(data.sessions).map(s => s.latest || 0));
+    const coverage = $('team-coverage');
+    coverage.hidden = last && Date.now() / 1000 - last < week;
+    coverage.textContent = (last ? 'Latest visible turn ' + new Date(last * 1000).toLocaleString() + '. ' : 'No visible turns. ') +
+      'All includes shared dialog and messages sent or received by your account.';
+    const signature = JSON.stringify(data.people);
+    if (signature === teamMembers) return;
+    teamMembers = signature;
+    const members = [...data.people].sort((a,b) => (b.latest || 0) - (a.latest || 0));
+    $('members').replaceChildren(...members.map(person => {
+      const button = node('button', person.name);
+      const active = person.sessions.map(s => s.name + ' · ' + s.host);
+      button.classList.toggle('online', !!active.length);
+      button.title = active.length ? 'Online sessions: ' + active.join(', ') : 'No online sessions';
+      if (person.turn) {
+        const age = ageLabel(person.latest, 'time');
+        age.dateTime = new Date(person.latest * 1000).toISOString();
+        button.append(' ', age);
+        button.title += '\nGo to latest contribution this week' + (person.via_ai ? ' via AI' : '');
+        button.onclick = () => navigate(address(person.turn, '', []), Boolean(query));
+      } else {
+        button.title += '\nOpen in People';
+        button.onclick = () => { location.href = directory + '#person-' + person.id; };
+      }
+      return button;
+    }));
+  }
   function sessions() {
     searchScope();
     const items = [sessionButton('All', null)];
-    let hasTeam = false;
+    let hasTeam = false, earlier = 0;
     const ids = [...new Set([...names.keys(), ...selected])];
     const last = id => names.get(id)?.latest || 0;
     for (const id of ids.sort((a,b) => last(b) - last(a))) {
       const s = names.get(id) || {name:id,host:''};
       if (s.kind === 'board') continue;
       const team = s.kind === 'teamcomms';
-      const b = sessionButton(team ? 'All' : s.name || id.slice(0, 8), id);
+      let label = s.name || id.slice(0, 8);
+      if (s.owner) {
+        if (Date.now()/1000 - s.latest > week && !selected.has(id)) {
+          earlier++;
+          if (!showEarlier) continue;
+        }
+        const when = new Date(s.latest * 1000);
+        const clock = when.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false});
+        const session = /^teamcomms-ai-[0-9a-f]+$/i.test(label) ? s.client + ' ' + clock : label;
+        label = s.owner + ' · ' + session;
+      }
+      const b = sessionButton(team ? 'All' : label, id);
       b.classList.toggle('agent', s.kind === 'agent');
-      b.title = team ? 'All TeamComms' : [s.kind === 'agent' && 'Agent', s.host, id].filter(Boolean).join(' · ');
+      b.title = team ? 'All TeamComms' : [s.kind === 'agent' && 'Agent', s.owner && s.name, s.host, id].filter(Boolean).join(' · ');
       b.title += pinned.has(id) ? '\nPinned · click to remove' : '\nDouble-click or Shift+Enter to pin';
       if (s.latest) {
         const age = ageLabel(s.latest, 'time');
@@ -502,6 +547,12 @@
     boardButtons();
     $('team-row').hidden = !hasTeam && $('boards').hidden;
     for (const el of document.querySelectorAll('#team-row > span:first-child, #team-stream')) el.hidden = !hasTeam;
+    if (earlier) {
+      const toggle = node('button', (showEarlier ? 'Hide earlier sessions' : 'Earlier sessions') + ' (' + earlier + ')', 'earlier');
+      toggle.setAttribute('aria-expanded', String(showEarlier));
+      toggle.onclick = () => { showEarlier = !showEarlier; sessions(); };
+      items.push(toggle);
+    }
     const list = $('sessions');
     items.forEach((b, index) => {
       if (list.children[index] !== b) list.insertBefore(b, list.children[index] || null);
@@ -609,7 +660,7 @@
       /^(?:I[’']m )?(?:checking|inspecting|verifying|testing|running|deploying)\b/i.test(text);
   }
   function fold(r) {
-    if (!distilled || query || r.id === focus) return false;
+    if (!distilled || query || r.id === focus || r.session === '_messages') return false;
     // In an explicitly selected TeamComms stream, AI messages are part of the conversation.
     if (selected.has(r.session) && names.get(r.session)?.kind === 'teamcomms') return false;
     if (['user','human','gap'].includes(r.role)) return false;
@@ -661,10 +712,11 @@
     const top = node('div', undefined, 'meta');
     const toggle = node('button');
     const name = names.get(row.session);
-    const stream = name?.name || row.client;
+    const stream = name?.owner && /^teamcomms-ai-[0-9a-f]+$/i.test(name.name)
+      ? [name.client, name.host].filter(Boolean).join(' · ') : name?.name || row.client;
     const label = [stream, row.source !== stream && row.source, row.topic].filter(Boolean).join(' · ');
     const meta = node('span', label);
-    meta.title = [name?.host, row.client, row.session].filter(Boolean).join(' · ');
+    meta.title = [name?.owner && name.name, name?.host, row.client, row.session].filter(Boolean).join(' · ');
     if (parts.length > 1) {
       meta.append(' · ' + parts.length + ' turns');
       meta.title += '\nTurn off Distilled for individual turns and links';
@@ -954,6 +1006,7 @@
       }
       const incoming = data.turns.filter(r => !seen.has(r.id));
       let changed = false;
+      peopleBand(data);
       const prior = latest;
       for (const [id, s] of Object.entries(data.sessions)) {
         if ((!dir || poll) && (!selected.size || selected.has(id))) latest = Math.max(latest, s.latest || 0);

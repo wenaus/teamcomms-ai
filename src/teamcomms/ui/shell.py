@@ -14,7 +14,7 @@ RENDER = ('vendor/prism/1.29.0/prism.min.js',
           'vendor/prism/1.29.0/components/prism-json.min.js', 'vendor/katex/0.16.11/katex.min.js')
 PACKS = {'editor': EDITOR + RENDER, 'item': RENDER + ('board.js',), 'board': ('board.js',),
          'capcom': ('capcom.js',), 'directory': ('directory.js',), 'list': ('list.js',)}
-SECTIONS = [('Scroll', '/scroll'), ('Whiteboard', '/entries?board=tc'), ('Capcom', '/capcom'),
+SECTIONS = [('Scroll', '/scroll'), ('People', '/people'), ('Whiteboard', '/entries?board=tc'), ('Capcom', '/capcom'),
             ('Entries', '/entries'),
             ('Sessions', '/sessions'), ('Dialog', '/dialog'), ('Notify LLM', '/?guide=notify')]
 
@@ -57,14 +57,14 @@ def page(prefix, path, query, config):
         pack = 'list'
     elif section == 'Capcom':
         pack = 'capcom'
-    elif section in {'Sessions', 'Dialog'}:
+    elif section in {'Sessions', 'Dialog', 'People'}:
         pack = 'directory'
     elif not section:
         section, pack = 'Notify LLM', 'directory'
     controls = ('<span id="identity"></span><label>Theme '
                 '<select id="theme"><option value="system">System</option>'
                 '<option value="light">Light</option><option value="dark">Dark</option></select></label>')
-    template = {'Whiteboard': 'board', 'Dialog': 'dialog', 'Sessions': 'directory',
+    template = {'Whiteboard': 'board', 'Dialog': 'dialog', 'Sessions': 'directory', 'People': 'people',
                 'Notify LLM': 'notify-llm', 'Capcom': None}.get(section, 'entries')
     if pack == 'list':
         template = 'list'

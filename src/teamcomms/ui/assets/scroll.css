@@ -203,3 +203,10 @@ mark { color: #ffdb92; background: #55412d }
 article.unread { border-left-color: #dab95d; background-color: #302c22 }
 .meta .board-link { color: var(--mint); font-weight: 400 }
 #board-menu .delete-note { color: #ffb19a }
+
+#member-row { align-items:center }
+#members .online { color:var(--mint); border-color:#437961 }
+#members .online::before { content:'● '; font-size:10px }
+#members button { white-space:nowrap }
+#team-coverage { font-size:12px; color:var(--muted); padding:2px 0 4px }
+#sessions .earlier { color:var(--muted) }
