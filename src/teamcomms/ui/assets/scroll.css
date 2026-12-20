@@ -14,7 +14,8 @@ header { padding: 8px 12px 5px; border-bottom: 1px solid #535a62; background: #2
 .toolbar { --section-gap: 20px; column-gap: var(--section-gap) }
 .title-line { min-width: 0; flex-wrap: nowrap; white-space: nowrap }
 .history { flex-wrap: nowrap; margin-right: calc(var(--section-gap) - 6px) }
-.history button, #collapse { flex: none }
+.history button, #collapse, #copy-all { flex: none }
+#copy-all { min-width: calc(8ch + 18px) }
 #collapse { min-width: calc(12ch + 18px); margin-left: calc(var(--section-gap) - 6px) }
 #collapse[aria-expanded=true] { color: #bcddff; border-color: #699aca; background: #253c51 }
 form svg { display: none; width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.6; fill: none }
@@ -84,21 +85,28 @@ article .meta button.filtered { font-weight: 400; color: var(--muted) }
 #turns > details > summary:hover { color: var(--link) }
 mark { color: #ffdb92; background: #55412d }
 :focus-visible { outline: 2px solid var(--link); outline-offset: -2px }
-@media (max-width: 800px) {
+@media (max-width: 900px) {
   .toolbar { --section-gap: 12px }
   .history span, .brand { display: none }
 }
-@media (max-width: 640px) {
+@media (max-width: 700px) {
   header { padding: 6px 8px 4px }
   .toolbar, .title-line, .history, .actions, form { gap: 4px }
   .toolbar button { font-size: 12px; padding: 2px 5px }
   #collapse { min-width: calc(12ch + 12px) }
+  #copy-all { min-width: calc(8ch + 12px) }
 }
-@media (max-width: 560px) {
+@media (max-width: 610px) {
   form span { display: none }
   form svg { display: block }
   .history button { min-width: 24px }
   input { min-width: 45px }
+}
+@media (max-width: 500px) {
+  .toolbar { --section-gap: 6px }
+  .toolbar button { padding-inline: 3px }
+  .title-line { font-size: 11px; gap: 3px }
+  #collapse, #copy-all { min-width: auto }
 }
 @media (max-width: 400px) {
   .title-line { flex-wrap: wrap }

@@ -61,14 +61,21 @@ def check():
         expect(page.locator('#count')).to_have_text('6 turns')
         for width in (1280, 420, 520):
             page.set_viewport_size({'width':width, 'height':770})
-            selectors = ['h1', '#back', '#forward', '#q', '#count', '#collapse']
+            selectors = ['h1', '#back', '#forward', '#q', '#count', '#collapse', '#copy-all']
             if width == 1280:
                 selectors.append('#live')
             boxes = [page.locator(s).bounding_box() for s in selectors]
             centers = [b['y'] + b['height']/2 for b in boxes]
             assert max(centers) - min(centers) < 2, boxes
             assert all(a['x'] < b['x'] for a,b in zip(boxes, boxes[1:])), boxes
-            assert boxes[3]['width'] < 240 and boxes[5]['x'] + boxes[5]['width'] <= width, boxes
+            assert boxes[3]['width'] < 240 and boxes[6]['x'] + boxes[6]['width'] <= width, boxes
+        def copy_all():
+            page.click('#copy-all')
+            return page.evaluate('navigator.clipboard.readText()')
+        copied = copy_all()
+        assert copied.startswith('**Researcher** · analysis · ')
+        assert turns[2]['text'] not in copied and turns[3]['text'] in copied
+        assert copied.endswith(turns[5]['text'])
         page.click('#collapse')
         expect(page.locator('#collapse')).to_have_text('Collapse all')
         expect(page.locator('article.expanded')).to_have_count(6)
@@ -158,6 +165,7 @@ def check():
         page.press('#q','Enter')
         expect(page.locator('article')).to_have_count(1)
         expect(page.locator('strong mark')).to_have_text('momenta')
+        assert copy_all().split('\n\n', 1)[1] == turns[3]['text']
         page.get_by_text('Context', exact=True).click()
         expect(page.locator('#turn-3.expanded')).to_be_visible()
         page.click('#resume')
@@ -235,8 +243,10 @@ def check():
         expect(page.locator('article#turn-187')).to_be_attached()
         page.click('#turn-183 .copy_text')
         assert page.evaluate('navigator.clipboard.readText()') == 'First. · Second.'
+        assert 'First. · Second.' in copy_all()
         page.click('#turn-183 .filtered')
         expect(page.locator('article#turn-185')).to_be_visible()
+        assert turns[2]['text'] in copy_all()
         page.click('#turn-183 .filtered')
         expect(page.locator('article#turn-185')).to_have_count(0)
         page.goto('https://scroll.test/scroll?turn=185')

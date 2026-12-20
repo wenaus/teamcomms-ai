@@ -9,6 +9,8 @@
   let rows = [], selected = new Set(), names = new Map(), unfolded = new Set();
   let pinned = new Set();
   const sessionButtons = new Map();
+  const markdown = new WeakMap();
+  const shownCards = ':scope > article, :scope > details[open] > article';
   let expandAll = false, exceptions = new Set();
   const canCollapse = () => expandAll || exceptions.size > 0 || unfolded.size > 0;
   let before = false, after = false, follow = false, busy = false, epoch = 0, pending = 0;
@@ -111,6 +113,7 @@
     $('distilled').setAttribute('aria-pressed', distilled);
     $('collapse').textContent = canCollapse() ? 'Collapse all' : 'Expand all';
     $('collapse').setAttribute('aria-expanded', canCollapse());
+    $('copy-all').disabled = !$('turns').querySelector(shownCards);
     $('bands').hidden = compact;
     $('compact').textContent = compact ? 'More' : 'Less';
     $('compact').setAttribute('aria-expanded', !compact);
@@ -279,19 +282,25 @@
       && previous.session !== '_other' && previous.speaker === next.speaker
       && Math.abs(next.time - previous.time) <= 300;
   }
-  function copyButton(label, title, value) {
-    const b = node('button', label, 'copy ' + label);
-    b.title = title;
+  function bindCopy(b, value) {
+    const label = b.textContent;
+    let reset;
     b.onclick = async () => {
       const text = value();
       try {
         await navigator.clipboard.writeText(text);
         b.textContent = 'Copied';
-        setTimeout(() => { b.textContent = label; }, 1500);
+        clearTimeout(reset);
+        reset = setTimeout(() => { b.textContent = label; }, 1500);
       } catch {
-        window.prompt(title, text);
+        window.prompt(b.title, text);
       }
     };
+  }
+  function copyButton(label, title, value) {
+    const b = node('button', label, 'copy ' + label);
+    b.title = title;
+    bindCopy(b, value);
     return b;
   }
   function card(row, parts = [row], filtered = 0) {
@@ -338,8 +347,12 @@
       top.append(copyButton('copy_link', 'Copy the TJAI entry URL for the ' + which,
         () => new URL(source.href, location.href).href));
     }
-    top.append(copyButton('copy_text', 'Copy full text including Markdown',
-      () => parts.map(part => part.text).join(' · ')));
+    const fullText = () => parts.map(part => part.text).join(' · ');
+    top.append(copyButton('copy_text', 'Copy full text including Markdown', fullText));
+    markdown.set(article, () => {
+      const heading = ['**' + row.speaker + '**', label, day + ' ' + date.getFullYear() + ' ' + clock];
+      return heading.filter(Boolean).join(' · ') + '\n\n' + fullText();
+    });
     top.append(copyButton('copy_scrollpoint', 'Copy a link to this point in Scroll with surrounding dialog',
       () => new URL(address(source.id), location.href).href));
     if (source.href) {
@@ -576,6 +589,8 @@
   $('newer').onclick = () => load('after');
   $('live').onclick = () => navigate(address());
   $('resume').onclick = () => history.back();
+  bindCopy($('copy-all'), () =>
+    Array.from($('turns').querySelectorAll(shownCards), el => markdown.get(el)()).join('\n\n'));
   $('collapse').onclick = () => {
     const a = capture();
     expandAll = !canCollapse();

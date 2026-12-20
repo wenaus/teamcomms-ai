@@ -30,6 +30,11 @@ intervening turns in order. Turn **Distilled** off for individual turns.
 **Collapse all** restores previews. The URL preserves the setting and
 individual exceptions.
 
+**Copy all** copies the loaded dialog as Markdown in chronological order,
+with the speaker, session and time above each passage. Previews contribute
+their full text. Joined turns stay together. Filtered turns are included
+only when opened. Scroll back to load more history before copying.
+
 **Selected links** shows references from loaded turns that a reader or
 author singled out. The author can supply a Markdown title, for example
 `[Results](https://example.org/results "Tracking efficiency by momentum")`.
