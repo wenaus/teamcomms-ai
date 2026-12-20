@@ -30,7 +30,7 @@ def check():
             route.fulfill(path=scroll.ROOT / 'assets' / Path(url.path).name)
         elif url.path == '/feed':
             args = parse_qs(url.query)
-            values = [r for r in turns if r['session'] in args.get('session', ['ops','analysis'])
+            values = [r for r in turns if r['session'] in args.get('session', ['ops','analysis','_teamcomms'])
                       and args.get('q',[''])[0] in r['text']]
             if 'turn' in args:
                 at = next(i for i, r in enumerate(values) if r['id'] == args['turn'][0])
@@ -43,6 +43,8 @@ def check():
                 start = max(0, end-60)
             sessions = {s:{'name':s, 'latest':max(t['time'] for t in turns if t['session'] == s)}
                         for s in ['analysis','ops']}
+            if turns[-1]['session'] == '_teamcomms':
+                sessions['_teamcomms'] = dict(name='TeamComms', kind='teamcomms', latest=turns[-1]['time'])
             rendered = scroll.render_turns([dict(t) for t in values[start:end]], QueryParams(url.query))
             route.fulfill(json={'turns':rendered, 'sessions':sessions,
                                 'before':start > 0, 'after':end < len(values)})
@@ -347,6 +349,21 @@ def check():
         page.reload()
         page.click('#back', delay=500)
         expect(history_list.locator('button')).to_have_text(['ops · Live'])
+        turns.append(dict(turns[1], id='tc', session='_teamcomms', role='peer', ai_peer=True,
+                          speaker='Operator', audience='Recipient', topic='Tracking', text='Calibration news',
+                          source='TeamComms', time=turns[-1]['time']+1))
+        page.goto('https://scroll.test/scroll')
+        expect(page.locator('#turn-tc')).to_be_hidden()
+        page.locator('#sessions button').filter(has_text='TeamComms').dblclick()
+        expect(page.locator('#turn-tc')).to_be_visible()
+        expect(page.locator('#turn-tc .meta')).to_contain_text('→ Recipient')
+        expect(page.locator('#turn-tc .meta')).to_contain_text('TeamComms · Tracking')
+        page.locator('#sessions button').filter(has_text='ops').click()
+        expect(page.locator('#turn-5')).to_be_visible()
+        expect(page.locator('#turn-tc')).to_be_visible()
+        assert 'Calibration news' in copy_all()
+        assert page.locator('#session-row').evaluate(
+            'el => getComputedStyle(el).paddingBlock') == '4px'
         assert not errors, errors
         assert page.evaluate('document.body.scrollWidth <= innerWidth')
         browser.close()

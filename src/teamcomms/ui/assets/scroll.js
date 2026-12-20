@@ -339,6 +339,8 @@
   }
   function fold(r) {
     if (!distilled || query || r.id === focus) return false;
+    // In an explicitly selected TeamComms stream, AI messages are part of the conversation.
+    if (selected.has(r.session) && names.get(r.session)?.kind === 'teamcomms') return false;
     if (['user','human','gap'].includes(r.role)) return false;
     return r.ai_peer || ['system','harness'].includes(r.role) || routineUpdate(r);
   }
@@ -387,7 +389,8 @@
     const top = node('div', undefined, 'meta');
     const toggle = node('button');
     const name = names.get(row.session);
-    const label = name?.name || row.client;
+    const stream = name?.name || row.client;
+    const label = [stream, row.source !== stream && row.source, row.topic].filter(Boolean).join(' · ');
     const meta = node('span', label);
     meta.title = [name?.host, row.client, row.session].filter(Boolean).join(' · ');
     if (parts.length > 1) {
@@ -401,7 +404,9 @@
     stamp.dateTime = date.toISOString();
     stamp.append(' (', ageLabel(row.time), ')');
     stamp.title = date.toString();
-    top.append(toggle, meta);
+    top.append(toggle);
+    if (row.audience) top.append(node('span', '→ ' + row.audience));
+    top.append(meta);
     if (filtered) {
       const id = 'joined-' + row.id;
       const visible = unfolded.has(id);
@@ -427,7 +432,8 @@
     const fullText = () => parts.map(part => part.text).join(' · ');
     top.append(copyButton('copy_text', 'Copy full text including Markdown', fullText));
     markdown.set(article, () => {
-      const heading = ['**' + row.speaker + '**', label, day + ' ' + date.getFullYear() + ' ' + clock];
+      const heading = ['**' + row.speaker + '**' + (row.audience ? ' → ' + row.audience : ''),
+                       label, day + ' ' + date.getFullYear() + ' ' + clock];
       return heading.filter(Boolean).join(' · ') + '\n\n' + fullText();
     });
     function scrollpoint() {
