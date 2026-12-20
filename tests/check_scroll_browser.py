@@ -9,12 +9,12 @@ from teamcomms.ui import scroll
 
 def check():
     turns = [dict(id=str(i), text=t, href=f'/entry/{i}/', time=1700000100 + i*90,
-                  phase='commentary' if i == 2 else 'message',
+                  phase='commentary' if i in (1, 2) else 'message',
                   speaker='Observer' if i % 2 else 'Researcher',
                   role='assistant' if i % 2 or i == 2 else 'human',
                   session='analysis' if i < 5 else 'ops') for i, t in enumerate([
         'How do the two samples compare? <script>throw 1</script>',
-        'The total event counts agree. The question is whether they cover the same range.',
+        'Yes. The total event counts agree. The question is whether they cover the same range.',
         'Checking the sample definitions.',
         'The **input momenta** differ. [Sample list](https://example.org/data)\nSee also the `**selection**` notes.',
         'Use the overlap for the comparison.\nKeep the original definition alongside the plot.',
@@ -68,6 +68,9 @@ def check():
         assert 'turn=3' in page.evaluate('navigator.clipboard.readText()')
         assert not page.locator('#turn-3.expanded').count()
         expect(page.locator('details summary')).to_contain_text('1 filtered turn')
+        expect(page.locator('#turn-1')).to_be_visible()
+        expect(page.locator('#turn-1 .meta')).not_to_contain_text('progress')
+        expect(page.locator('#turn-2')).to_be_hidden()
         page.click('#distilled')
         expect(page.locator('#distilled')).to_have_attribute('aria-pressed','false')
         expect(page.locator('#turn-2')).to_be_visible()

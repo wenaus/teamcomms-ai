@@ -206,12 +206,19 @@
     $('sources').hidden = !found.size;
     $('links').replaceChildren(...found.values());
   }
+  function routineUpdate(r) {
+    // A reply sent during work can be a substantive answer. The recorder's
+    // commentary phase alone says nothing about what the message means.
+    if (r.role !== 'assistant' || r.phase === 'final' || r.text.length >= 380) return false;
+    const text = r.text.trim();
+    if (r.refs.length || /[?\n]/.test(text)) return false;
+    return /^(?:I[’']ll|Let me) (?:check|inspect|verify|trace|review|read|test|run|compare|search|deploy|take a look)\b/i.test(text) ||
+      /^(?:I[’']m )?(?:checking|inspecting|verifying|testing|running|deploying)\b/i.test(text);
+  }
   function fold(r) {
     if (!distilled || query || r.id === focus) return false;
     if (['user','human','gap'].includes(r.role)) return false;
-    return r.ai_peer || ['system','harness'].includes(r.role) || r.phase === 'commentary' ||
-      (r.role === 'assistant' && r.phase !== 'final' && r.text.length < 380 &&
-        /^(?:I[’']ll (?:check|look|inspect|verify|trace|review|read|test|run|compare|start|update|try|search|take a look)\b|Let me (?:check|look|verify|read|try)\b)/i.test(r.text));
+    return r.ai_peer || ['system','harness'].includes(r.role) || routineUpdate(r);
   }
   function textWithHits(el, value) {
     const term = query.replace(/^"|"$/g, '');
@@ -253,7 +260,7 @@
     const toggle = node('button');
     const name = names.get(row.session);
     const label = name?.name || row.client;
-    const meta = node('span', [label, row.phase === 'commentary' ? 'progress' : ''].filter(Boolean).join(' · '));
+    const meta = node('span', label);
     meta.title = [name?.host, row.client, row.session].filter(Boolean).join(' · ');
     if (parts.length > 1) {
       meta.append(' · ' + parts.length + ' turns');

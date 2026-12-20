@@ -18,7 +18,9 @@ order of their latest visible dialog turn, most recent first. Each shows
 how long ago that turn occurred. Both previews and expanded turns use the
 Entries Markdown renderer. Click a link to open its destination in another
 tab. Click the surrounding text to expand or collapse the turn. **Distilled**
-folds progress updates, AI peer messages and routine records. It joins
+folds AI peer messages, routine records and short progress updates
+recognized by their wording. A recording phase alone never hides a reply.
+It joins
 consecutive messages from the same human in one session into a paragraph
 when each gap is at most five minutes. Click the filtered count to see the
 intervening turns in order. Turn **Distilled** off for individual turns.
