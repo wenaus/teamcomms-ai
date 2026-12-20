@@ -4,16 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scroll · __TITLE__</title>
+__HEAD__
 <link rel="stylesheet" href="__ASSETS__/scroll.css">
 <script defer src="__ASSETS__/scroll.js"></script>
 </head>
 <body data-feed="__FEED__">
+__NAV__
 <header>
   <div class="toolbar">
-    <a href="__HOME__" class="brand">__TITLE__</a>
+    __BRAND__
     <h1>Scroll</h1>
-    <button id="distilled" title="Fold commentary and routine records">Distilled</button>
-    <button id="all" title="Show every available turn">All</button>
+    <button id="back" disabled>← Back</button>
+    <button id="forward" disabled>Forward →</button>
+    <button id="distilled" aria-pressed="true" title="Toggle folding of commentary and routine records">Distilled</button>
     <button id="live" title="Return to the latest turns">Live</button>
     <button id="compact" aria-expanded="true" aria-controls="bands" title="Show or hide conversations and links">Less</button>
   </div>

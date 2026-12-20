@@ -11,12 +11,15 @@ a { color: var(--link); text-decoration: none }
 a:hover { text-decoration: underline }
 header { padding: 8px 12px 5px; border-bottom: 1px solid #535a62; background: #202328; max-height: 52vh; overflow: auto }
 .toolbar, form, .status, .band, .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
-h1 { font-size: 15px; margin: 0 auto 0 1px }
+h1 { font-size: 15px; margin: 0 4px 0 1px }
 button, input, #links a { font: inherit; background: #292d32; border: 1px solid #454c55; color: inherit;
   border-radius: 4px; padding: 3px 8px; min-height: 26px }
 button, summary { cursor: pointer }
 button:hover, #links a:hover { border-color: var(--link); background: #343c46 }
 button[aria-pressed=true] { color: #bcddff; border-color: #699aca; background: #253c51 }
+button:disabled { opacity: .5; cursor: default }
+#distilled:before { content: '✓ '; visibility: hidden }
+#distilled[aria-pressed=true]:before { visibility: visible }
 #live { color: #ffd393 }
 #live[aria-pressed=true] { background: #1d382f; color: var(--mint); border-color: #437961 }
 #live:before { content: "● "; font-size: 10px }

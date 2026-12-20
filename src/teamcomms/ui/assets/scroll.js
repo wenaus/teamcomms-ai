@@ -3,7 +3,9 @@
   const $ = id => document.getElementById(id);
   const main = document.querySelector('main');
   const feed = document.body.dataset.feed;
-  const prefs = 'dialog-scroll:' + location.pathname;
+  history.scrollRestoration = 'manual';
+  let step = history.state?.scrollStep || 0, lastStep = step, saveTimer;
+  let reading = null;
   let rows = [], selected = new Set(), names = new Map(), expanded = new Set(), unfolded = new Set();
   let before = false, after = false, follow = false, busy = false, epoch = 0, pending = 0;
   let distilled = true, compact = false, query = '', focus = '';
@@ -32,17 +34,38 @@
     follow = !query && !after && main.scrollHeight - main.clientHeight - main.scrollTop <= 1;
     if (follow) pending = 0;
   }
-  function remember() {
-    try { localStorage.setItem(prefs, JSON.stringify({distilled, compact, sessions: [...selected]})); }
-    catch { /* The URL still carries the selection in private browsing. */ }
-  }
-  function address(turn = '', q = '', sessions = selected) {
+  function address(turn = '', q = '', sessions = selected, save = false) {
     const p = new URLSearchParams();
     for (const s of sessions) p.append('session', s);
     if (q) p.set('q', q);
     if (turn) p.set('turn', turn);
-    p.set('view', distilled ? 'distilled' : 'all');
-    return location.pathname + '?' + p;
+    if (!distilled) p.set('view', 'all');
+    if (compact) p.set('compact', '1');
+    if (save) {
+      const a = !follow && capture();
+      if (a) {
+        p.set('at', a.id.replace(/^turn-/, ''));
+        const offset = Math.round(main.getBoundingClientRect().top - a.y);
+        if (offset) p.set('offset', offset);
+      }
+      if (expanded.size || turn) p.set('open', [...expanded].join(','));
+      if (unfolded.size) p.set('groups', [...unfolded].join(','));
+    }
+    return location.pathname + (p.size ? '?' + p : '');
+  }
+  function remember() {
+    clearTimeout(saveTimer);
+    if (!rows.length) return;
+    const url = address(focus, query, selected, true);
+    if (location.pathname + location.search !== url)
+      history.replaceState(history.state, '', url);
+  }
+  function navigate(url, search = false) {
+    remember();
+    if (location.pathname + location.search === url) return;
+    history.pushState({scrollStep: ++step, search}, '', url);
+    lastStep = step;
+    restore();
   }
   function status() {
     $('live').setAttribute('aria-pressed', follow);
@@ -53,7 +76,8 @@
     $('older').hidden = !before;
     $('newer').hidden = !after;
     $('resume').hidden = !focus || !history.state?.search;
-    $('all').setAttribute('aria-pressed', !distilled);
+    $('back').disabled = step === 0;
+    $('forward').disabled = step >= lastStep;
     $('distilled').setAttribute('aria-pressed', distilled);
     $('bands').hidden = compact;
     $('compact').textContent = compact ? 'More' : 'Less';
@@ -70,16 +94,17 @@
     for (const el of $('sessions').querySelectorAll('time')) el.textContent = ago(el.dataset.stamp);
   }
   function sessions() {
-    const items = [button('All', () => { selected.clear(); restart(); }, !selected.size)];
+    const items = [button('All', () => navigate(address('', query, [])), !selected.size)];
     const ids = [...new Set([...names.keys(), ...selected])];
     const last = id => names.get(id)?.latest || 0;
     for (const id of ids.sort((a,b) => last(b) - last(a))) {
       const s = names.get(id) || {name:id,host:''};
       const b = button(s.name || id.slice(0, 8), () => {
         if (!selected.has(id) && selected.size === 30) return;
-        if (selected.has(id)) selected.delete(id);
-        else selected.add(id);
-        restart();
+        const next = new Set(selected);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        navigate(address('', query, next));
       }, selected.has(id));
       b.title = [s.host, id].filter(Boolean).join(' · ');
       if (s.latest) {
@@ -232,11 +257,7 @@
     }
     if (query) {
       const context = node('button','Context');
-      context.onclick = () => {
-        history.replaceState({result:row.id}, '', location.href);
-        history.pushState({search:true}, '', address(row.id));
-        restore();
-      };
+      context.onclick = () => navigate(address(row.id), true);
       top.append(context);
     }
     const body = node('div');
@@ -258,7 +279,7 @@
       if (article.getBoundingClientRect().top < main.getBoundingClientRect().top)
         article.scrollIntoView({block:'start'});
       syncFollow();
-      status();
+      status(); remember();
     };
     layout();
     return article;
@@ -266,7 +287,7 @@
   function capture() {
     const y = main.getBoundingClientRect().top;
     // At the very top the pointer can fall on the paging control.
-    const el = document.elementFromPoint(main.getBoundingClientRect().left + 18, y + 2)?.closest('article,details')
+    const el = document.elementFromPoint(main.getBoundingClientRect().left + 18, y + 2)?.closest('#turns article[id], #turns > details')
       || $('turns').firstElementChild;
     return el && {id:el.id, y:el.getBoundingClientRect().top};
   }
@@ -284,7 +305,9 @@
         group.id = 'gap-' + row.id;
         group.open = unfolded.has(group.id);
         group.ontoggle = () => {
+          if (!group.isConnected) return;
           if (group.open) unfolded.add(group.id); else unfolded.delete(group.id);
+          syncFollow(); status(); remember();
         };
         group.append(node('summary'));
         content.append(group);
@@ -317,7 +340,7 @@
       params.set('after', rows[rows.length - 1 - offset].id);
       if (offset) for (const row of rows.slice(-offset)) params.append('known', row.id);
     }
-    else if (focus || history.state?.result) params.set('turn', focus || history.state.result);
+    else if (reading || focus) params.set('turn', reading?.turn || focus);
     busy = true;
     if (!poll) status();
     if (dir === 'before') $('older').textContent = 'Loading earlier turns…';
@@ -363,8 +386,12 @@
       if (follow && rows.length > 300) { rows = rows.slice(-240); before = true; }
       draw(anchor);
       if (!dir) {
-        const target = focus || history.state?.result;
-        if (target) $('turn-' + target)?.scrollIntoView({block:'start'});
+        if (reading) {
+          const el = $('turn-' + reading.turn);
+          const target = el?.closest('details:not([open])') || el;
+          if (target) restorePosition({id:target.id, y:main.getBoundingClientRect().top - reading.offset});
+          reading = null;
+        } else if (focus) $('turn-' + focus)?.scrollIntoView({block:'start'});
         else if (!follow) tail();
       }
       syncFollow();
@@ -383,64 +410,64 @@
       }
     }
   }
-  function start() {
+  function restore() {
+    clearTimeout(saveTimer);
+    step = history.state?.scrollStep || 0;
+    lastStep = Math.max(step, lastStep);
+    const p = new URLSearchParams(location.search);
+    query = p.get('q') || '';
+    focus = p.get('turn') || '';
+    selected = new Set(p.getAll('session'));
+    distilled = p.get('view') !== 'all';
+    compact = p.get('compact') === '1';
+    expanded = new Set((p.get('open') ?? focus).split(',').filter(Boolean));
+    unfolded = new Set((p.get('groups') || '').split(',').filter(Boolean));
+    reading = p.get('at') ? {turn:p.get('at').replace(/^gap-/, ''), offset:Number(p.get('offset')) || 0} : null;
     epoch++; busy = false; rows = []; pending = 0; before = after = false;
-    follow = !query && !focus;
-    expanded.clear(); unfolded.clear();
-    if (focus) expanded.add(focus);
+    follow = !query && !focus && !reading;
     $('q').value = query;
     $('turns').replaceChildren();
     sessions(); artifacts();
     status(); load();
   }
-  function restart() {
-    focus = '';
-    history.replaceState(null, '', address('',query));
-    remember(); start();
-  }
-  function restore() {
-    const p = new URLSearchParams(location.search);
-    query = p.get('q') || '';
-    focus = p.get('turn') || '';
-    if (p.has('session') || p.has('view') || query || focus) selected = new Set(p.getAll('session'));
-    if (p.has('view')) distilled = p.get('view') !== 'all';
-    start();
-  }
-  function filter(value) {
+  $('back').onclick = () => history.back();
+  $('forward').onclick = () => history.forward();
+  $('distilled').onclick = () => {
     const anchor = capture();
-    distilled = value;
-    remember();
-    history.replaceState(history.state, '', address(focus, query));
+    distilled = !distilled;
     draw(anchor);
-  }
-  $('all').onclick = () => filter(false);
-  $('distilled').onclick = () => filter(true);
-  $('compact').onclick = () => { const a = capture(); compact = !compact; remember(); status(); if (follow) tail(); else restorePosition(a); };
+    remember();
+  };
+  $('compact').onclick = () => {
+    const a = capture();
+    compact = !compact;
+    status();
+    if (follow) tail(); else restorePosition(a);
+    remember();
+  };
   $('older').onclick = () => { follow = false; load('before'); };
   $('newer').onclick = () => load('after');
-  $('live').onclick = () => { query = ''; restart(); };
+  $('live').onclick = () => navigate(address());
   $('resume').onclick = () => history.back();
-  $('collapse').onclick = () => { const a = capture(); expanded.clear(); unfolded.clear(); draw(a); };
-  $('search').onsubmit = e => { e.preventDefault(); query = $('q').value.trim(); restart(); };
-  $('clear').onclick = () => { query = ''; restart(); };
-  $('q').onsearch = () => { if (!$('q').value && query) { query = ''; restart(); } };
+  $('collapse').onclick = () => { const a = capture(); expanded.clear(); unfolded.clear(); draw(a); remember(); };
+  $('search').onsubmit = e => { e.preventDefault(); navigate(address('', $('q').value.trim())); };
+  $('clear').onclick = () => { $('q').value = ''; navigate(address()); };
+  $('q').onsearch = () => { if (!$('q').value && query) navigate(address()); };
   main.addEventListener('scroll', () => {
+    if (!rows.length) return;
     const previous = follow;
     syncFollow();
     if (follow !== previous) status();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(remember, 120);
     loadNearEdge();
   });
+  main.addEventListener('scrollend', remember);
   function poll() {
     if (!document.hidden && !query && !after && getSelection().isCollapsed) load('poll');
   }
   document.addEventListener('visibilitychange', poll);
   window.addEventListener('popstate', restore);
-  try {
-    const saved = JSON.parse(localStorage.getItem(prefs) || '{}');
-    distilled = saved.distilled ?? true;
-    compact = !!saved.compact;
-    selected = new Set(saved.sessions || []);
-  } catch { /* Use defaults when browser storage is unavailable. */ }
   restore();
   setInterval(updateAges, 15000);
   setInterval(poll, 5000);

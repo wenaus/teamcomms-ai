@@ -20,11 +20,13 @@ def render_turns(turns, params):
     return turns
 
 
-def page(*, feed, assets, home, title):
+def page(*, feed, assets, title, home=None, head_html='', navigation_html=''):
+    """Hosts can supply trusted templates for their own head and navigation."""
     html = (ROOT / 'scroll.html').read_text()
-    for key, value in [('FEED', feed), ('ASSETS', assets), ('HOME', home), ('TITLE', title)]:
+    brand = f'<a href="{escape(home)}" class="brand">{escape(title)}</a>' if home else ''
+    for key, value in [('FEED', feed), ('ASSETS', assets), ('TITLE', title)]:
         html = html.replace('__' + key + '__', escape(value, quote=True))
-    return html
+    return html.replace('__BRAND__', brand).replace('__HEAD__', head_html).replace('__NAV__', navigation_html)
 
 
 def filters(params):

@@ -19,7 +19,7 @@ how long ago that turn occurred. Both previews and expanded turns use the
 Entries Markdown renderer. Click a link to open its destination in another
 tab. Click the surrounding text to expand or collapse the turn. **Distilled**
 folds progress updates and routine records. Each folded group opens in place.
-**All** in the toolbar reveals them together.
+Turn **Distilled** off to reveal all groups.
 
 **Links in dialog** collects web addresses automatically from loaded turns
 outside the filtered groups. Each address appears once, in order of its
@@ -33,7 +33,12 @@ automatic scrolling. Returning to the bottom of the list resumes it.
 **Live** returns to the latest turns. The visible live
 page checks for new turns every five seconds.
 
-The browser remembers the session selection and display preferences locally.
+**Back** and **Forward** use browser history. A trip to **Live**, a session
+selection, a search or a jump to a match's context creates a history entry.
+Scrolling and expanding turns update the current URL in place. Save that
+URL to restore the reading position, open turns and groups, session selection,
+search and display settings. A live view follows the latest turns.
+
 Both `/scroll` and `/api/scroll` require `dialog:read`. Session choices, search
 and turn links use the same visibility rules as Dialog. The shared browser can
 also read a host application's own authenticated feed.

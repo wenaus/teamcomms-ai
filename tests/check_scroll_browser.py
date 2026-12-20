@@ -64,9 +64,11 @@ def check():
         assert 'turn=3' in page.evaluate('navigator.clipboard.readText()')
         assert not page.locator('#turn-3.expanded').count()
         expect(page.locator('details summary')).to_contain_text('1 filtered turn')
-        page.click('#all')
+        page.click('#distilled')
+        expect(page.locator('#distilled')).to_have_attribute('aria-pressed','false')
         expect(page.locator('#turn-2')).to_be_visible()
         page.click('#distilled')
+        expect(page.locator('#distilled')).to_have_attribute('aria-pressed','true')
         page.click('summary')
         expect(page.locator('#turn-2')).to_be_visible()
         expect(page.locator('#turn-3 .preview strong')).to_have_text('input momenta')
@@ -130,6 +132,29 @@ def check():
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         expect(page.locator('#turn-182')).to_be_attached()
         assert main.evaluate(distance) <= 1
+        page.click('#compact')
+        page.click('#distilled')
+        page.locator('#turn-90').evaluate("el => el.scrollIntoView({block:'start'})")
+        main.evaluate('el => el.scrollTop += 13')
+        page.wait_for_function("""() => {
+            const p = new URLSearchParams(location.search);
+            return p.get('at') === '90' && Math.abs(Number(p.get('offset')) - 13) <= 1;
+        }""")
+        saved = page.url
+        def check_reading_place():
+            expect(page.locator('#turn-90.expanded')).to_be_attached()
+            expect(page.locator('#bands')).to_be_hidden()
+            expect(page.locator('#distilled')).to_have_attribute('aria-pressed', 'false')
+            assert abs(main.bounding_box()['y'] - page.locator('#turn-90').bounding_box()['y'] - 13) < 2
+        page.click('#live')
+        expect(page.locator('#turn-182')).to_be_attached()
+        expect(page.locator('#turn-90')).to_have_count(0)
+        page.click('#back')
+        check_reading_place()
+        page.click('#forward')
+        expect(page.locator('#turn-182')).to_be_attached()
+        page.goto(saved)
+        check_reading_place()
         assert not errors, errors
         assert page.evaluate('document.body.scrollWidth <= innerWidth')
         browser.close()
