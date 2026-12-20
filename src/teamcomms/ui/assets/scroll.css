@@ -52,8 +52,8 @@ article[aria-current=true] { outline: 1px solid #ffdb92; outline-offset: -1px }
 .band > span { color: var(--muted); min-width: 8ch }
 .band > div { display: flex; gap: 4px; flex-wrap: wrap; max-height: 86px; overflow: auto }
 #bands time { color: var(--muted); font-size: 11px; pointer-events: none }
-#sessions .agent { color: #d4c6ec; border-color: #897b9f }
-#sessions .agent:hover { border-color: #d4c6ec }
+#sessions .agent { color: #d4c6ec; border-color: #53495f }
+#sessions .agent:hover { border-color: #8c7ca4 }
 #sessions .agent[aria-pressed=true] { color: #e2d5fc; border-color: #b9a0e8; background: #3b3251 }
 #team-row { margin-top: 2px; align-items: center; flex-wrap: wrap; white-space: nowrap }
 #team-row > div { overflow: visible; max-height: none }
