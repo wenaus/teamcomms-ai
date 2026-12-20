@@ -57,7 +57,7 @@ def check():
                         for s in ['analysis','ops']}
             sessions['ops']['kind'] = 'agent'
             sessions['_myboard'] = dict(name='My board', kind='board', latest=0, count=len(board), lastEntry=board[0]['time'] if board else 0)
-            sessions['_tcboard'] = dict(name='TC board', kind='board', latest=0)
+            sessions['_tcboard'] = dict(name='TC board', kind='board', latest=0, count=sum(r['session']=='_tcboard' for r in board))
             if turns[-1]['session'] == '_teamcomms':
                 sessions['_teamcomms'] = dict(name='TeamComms', kind='teamcomms', latest=turns[-1]['time'],
                     people=[dict(name='Operator', via_ai=True, turn='tc', latest=turns[-1]['time'])])
@@ -451,6 +451,19 @@ def check():
                 assert board
         expect(page.locator('#board-summary')).to_contain_text('0 entries')
         expect(page.locator('#turn-note')).to_have_count(0)
+        board.append(dict(id='shared', time=turns[-1]['time']+1, session='_tcboard', role='note',
+                          revision=1, speaker='A', text='Shared item', href='https://tc.test/entries/x',
+                          boardUrl='https://tc.test/entries/x?board=tc', canDelete=False))
+        page.goto('https://scroll.test/scroll?session=_tcboard&turn=shared')
+        page.click('#turn-shared .copy_link')
+        assert page.evaluate('navigator.clipboard.readText()') == board[0]['boardUrl']
+        page.click('#turn-shared .board-action')
+        expect(page.locator('#board-menu button')).to_have_text(['To My board'])
+        page.keyboard.press('Escape')
+        board.clear()
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(page.locator('#turn-shared')).to_have_count(0)
+        expect(page.locator('#board-summary')).to_contain_text('0 entries')
         assert not errors, errors
         assert page.evaluate('document.body.scrollWidth <= innerWidth')
         browser.close()

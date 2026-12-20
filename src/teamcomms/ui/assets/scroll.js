@@ -429,7 +429,7 @@
     $('board-heading').textContent = names.get(id).name;
     $('board-help').textContent = manual ?
       'Copy the text, then choose New in TeamComms. Paste, add the tag scroll-board and save to share with the team.' : shared ?
-      'Review the text before continuing to TeamComms.' : 'Markdown';
+      'Review before sharing. If sign-in opens an empty draft, return here and try again.' : 'Markdown';
     if (shared && source) $('board-help').textContent += ' A random reference links the saved copy back to this turn. The source link stays private.';
     $('board-error').textContent = '';
     $('board-text').value = text;
@@ -886,6 +886,9 @@
     const version = epoch;
     const poll = dir === 'poll';
     const watching = poll && (after || query);
+    // A team deletion can remove even the first (or only) paging cursor.
+    const wholeBoard = poll && !watching && !before && rows.length <= 12 &&
+      rows.some(r => r.role === 'note');
     const params = new URLSearchParams();
     if (!query || !searchAny || watching) {
       for (const s of selected) params.append('session', s);
@@ -898,19 +901,25 @@
       // Keep new turns separate from a historical window or a search.
       if (watchFrom) params.set('after', watchFrom);
     } else if (dir === 'before') params.set('before', rows[0].id);
-    else if (dir && rows.length) {
+    else if (dir && rows.length && !wholeBoard) {
       // Re-read a small overlap. Different sessions can deliver turns out of order.
       const offset = poll && rows.length > 1 ? Math.min(12, rows.length - 1) : 0;
       params.set('after', rows[rows.length - 1 - offset].id);
       if (offset) for (const row of rows.slice(-offset)) params.append('known', row.id);
     }
-    else if (reading || focus) params.set('turn', reading?.turn || focus);
+    else if (!dir && (reading || focus)) params.set('turn', reading?.turn || focus);
     busy = true;
     if (!poll) status();
     if (dir === 'before') $('older').textContent = 'Loading earlier turns…';
     if (dir === 'after') $('newer').textContent = 'Loading later turns…';
     try {
       const res = await fetch(feed + '?' + params, {cache:'no-store', redirect:'error'});
+      if (version !== epoch) return;
+      if (res.status === 400 && poll && rows.some(r => r.role === 'note' && r.id === params.get('after'))) {
+        history.replaceState(history.state, '', address('', query));
+        restore();
+        return;
+      }
       if (!res.ok) throw Error(res.status === 400 ? 'Turn unavailable in this selection.' : 'Dialog unavailable (' + res.status + ').');
       const data = await res.json();
       if (version !== epoch) return;
@@ -919,12 +928,26 @@
       $('error').hidden = true;
       const seen = new Map(rows.map(r => [r.id, r]));
       let revised = false;
+      if (poll && !watching && !data.after) {
+        const returned = new Set(data.turns.map(item => item.id));
+        const cursor = rows.findIndex(r => r.id === params.get('after'));
+        const removed = rows.slice(cursor + 1).filter(r => r.role === 'note' && !returned.has(r.id));
+        if (removed.length) {
+          revised = true;
+          for (const row of removed) exceptions.delete(row.id);
+          if (removed.some(r => r.id === focus)) {
+            focus = '';
+            saveStop(address('', query));
+          }
+        }
+      }
       for (const item of data.turns) {
         if (seen.has(item.id) && JSON.stringify(item.boardLinks) !== JSON.stringify(seen.get(item.id).boardLinks)) {
           seen.get(item.id).boardLinks = item.boardLinks;
           revised = true;
         }
-        if (item.revision && seen.has(item.id) && seen.get(item.id).revision !== item.revision) {
+        if (item.revision && seen.has(item.id) && (seen.get(item.id).revision !== item.revision ||
+            seen.get(item.id).canDelete !== item.canDelete)) {
           Object.assign(seen.get(item.id), prepare(item));
           revised = true;
         }
@@ -946,6 +969,7 @@
         if (changed) sessions();
         return;
       }
+      if (wholeBoard) latest = Math.max(0, ...[...selected].map(id => names.get(id)?.latest || 0));
       if (poll && !incoming.length && !revised) {
         if (changed) {
           sessions();
@@ -959,6 +983,7 @@
       else if (dir && rows.length) {
         if (poll) {
           const cursor = rows.findIndex(r => r.id === params.get('after'));
+          if (wholeBoard) before = data.before;
           for (const row of batch) seen.set(row.id, row);
           rows.splice(cursor + 1, rows.length, ...data.turns.map(r => seen.get(r.id)));
         } else rows.push(...batch);
