@@ -37,6 +37,17 @@ def reference_entry(actor, entry_id):
     return entry
 
 
+BOARD_TAG = "scroll-board"
+
+
+def _board_access(actor, entry, state):
+    """Protect removal by status change, retagging, restore or a batch edit."""
+    if (entry.state["status"] == "active" and BOARD_TAG in entry.state["tags"]
+            and (state.status != "active" or BOARD_TAG not in state.tags)
+            and entry.created_by_id != actor.participant_id):
+        actor.require("entries:write", admin=True)
+
+
 def _references(actor, state):
     references = []
     for ref in state.relations:
@@ -93,7 +104,8 @@ def read_entry(actor, request):
     start = request.content_offset
     state["content"] = content[start:start + request.max_content_length]
     end = start + len(state["content"])
-    return {**_summary(entry, revision), "state": state, "content_length": len(content),
+    return {**_summary(entry, revision), "creator_id": str(entry.created_by_id),
+            "entry_created_at": entry.created_at.isoformat(), "state": state, "content_length": len(content),
             "content_offset": start, "next_content_offset": end if end < len(content) else None}
 
 
@@ -103,6 +115,7 @@ def update_entry(actor, request):
     entry = _entry(actor, request.entry_id, lock=True)
     _expected(entry, request.expected_revision)
     state = State.model_validate({**entry.state, **request.changes})
+    _board_access(actor, entry, state)
     references = _references(actor, state)
     entry.state = state.model_dump(mode="json")
     entry.revision += 1
@@ -119,6 +132,7 @@ def restore_entry(actor, request):
     if previous is None:
         raise AccessError("Revision not found", 404)
     state = State.model_validate(previous.state)
+    _board_access(actor, entry, state)
     references = _references(actor, state)
     entry.state = state.model_dump(mode="json")
     entry.revision += 1

@@ -4,7 +4,7 @@ from django.db import connection, transaction
 
 from teamcomms.service.access import AccessError
 from .models import EditPlan
-from .operations import _entry, _references, _snapshot, _summary, read_entry
+from .operations import _board_access, _entry, _references, _snapshot, _summary, read_entry
 from .schemas import ReadEntry, State
 from .edit_schemas import EntryEdits, PreviewEdits, ApplyEdits
 from .transforms import EditConflict, section_range, state_diff, transform
@@ -51,7 +51,9 @@ def preview_edits(actor, request):
             after = transform(entry.state, item.edits)
         except EditConflict as error:
             raise AccessError(f"{entry.id}: {error}", 409) from error
-        _references(actor, State.model_validate(after))
+        state = State.model_validate(after)
+        _board_access(actor, entry, state)
+        _references(actor, state)
         prepared.append({"entry_id": str(entry.id), "expected_revision": entry.revision,
                          "before": entry.state, "after": after})
     plan = EditPlan.objects.create(id=request.operation_id, team_id=actor.team_id, author_id=actor.participant_id,
@@ -100,7 +102,9 @@ def apply_edits(actor, request):
             entries[entry_id] = entry
             if entry.revision != item["expected_revision"]:
                 raise AccessError(f"STALE_REVISION: expected {item['expected_revision']}, current {entry.revision}", 409)
-            references[entry_id] = _references(actor, State.model_validate(item["after"]))
+            state = State.model_validate(item["after"])
+            _board_access(actor, entry, state)
+            references[entry_id] = _references(actor, state)
         except (AccessError, ValueError) as error:
             failures[entry_id] = str(error)
     if failures:

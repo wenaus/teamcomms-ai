@@ -43,6 +43,21 @@
     try { const r=await fetch(config.csrf_url,{credentials:'same-origin',cache:'no-store',redirect:'error'});if(!r.ok)throw new Error('Browser CSRF setup failed.'); }
     catch(e){showError(e.message);}
   }
+  function render(target, html) {
+      target.innerHTML=html;
+      target.querySelectorAll('a').forEach(a=>{a.target='_blank';a.rel='noopener noreferrer';});
+      Prism.highlightAllUnder(target);
+      target.querySelectorAll('.arithmatex').forEach(el=>{
+        const text=el.textContent;const display=text.startsWith('\\[');
+        katex.render(text.slice(2,-2),el,{displayMode:display,throwOnError:false,trust:false});
+      });
+  }
+  const boardPath=location.pathname.slice(prefix.length).match(/^\/entries(?:\/([0-9a-f-]{36}))?$/);
+  if(boardPath && new URLSearchParams(location.search).get('board')==='tc') {
+    try { await teamBoard({api,prefix,identity,showError,render,itemId:boardPath[1]}); }
+    catch(e) { showError(e.message); }
+    return;
+  }
   if(location.pathname.slice(prefix.length).startsWith('/capcom')){try{await new TeamCommsCapcom(prefix,api,identity,showError).start();}catch(e){showError(e.message);}return;}
   const workUI=new TeamCommsInflight(prefix,api,identity,showError), isWork=workUI.mode;
   const canWrite=identity.scopes.includes(isWork?'inflight:write':'entries:write');
@@ -161,6 +176,9 @@
     fill(base,true);$('empty').hidden=true;$('editor-pane').hidden=false;$('new-fields').hidden=true;
     $('entry-label').textContent=`${isPouch?'Pouch':result.slug||result.kind} · revision ${revision}${pinned?' · read only':''}`;
     links();
+    const boardLink=$('to-board');
+    boardLink.hidden=isWork||!base.tags.includes('scroll-board');
+    boardLink.href=documentPath()+'?board=tc';
     $('conflict').hidden=true;$('comparison').hidden=true;$('history').hidden=false;
     writable();
     clearError();status(pinned?'Saved revision — read only':'Saved');history.replaceState(null,'',documentPath()+(pinned?'?revision='+revision:''));
@@ -170,7 +188,7 @@
   }
   $('new-entry').onclick=()=>{
     if(busy || (dirty()&&!confirm('Start a new entry? The current draft will remain recoverable.')))return;
-    if(dirty())retain();clearTimeout(timer);entry=null;revision=null;blocked=false;remote=null;isPouch=false;pinned=false;writable();
+    if(dirty())retain();clearTimeout(timer);$('to-board').hidden=true;entry=null;revision=null;blocked=false;remote=null;isPouch=false;pinned=false;writable();
     base={title:'',content:'',tags:[],status:'active',priority:null,...(isWork?{criteria:'',visibility:'operator'}:{})};fill(base,true);
     $('slug').value='note-'+crypto.randomUUID();$('new-kind').value='note';
     $('empty').hidden=true;$('editor-pane').hidden=false;$('new-fields').hidden=isWork;
@@ -222,13 +240,7 @@
     try {
       const result=await api('/api/entries/render',{content:editor.value});
       if(n!==previewNumber)return;
-      $('rendered').innerHTML=result.html;
-      $('rendered').querySelectorAll('a').forEach(a=>{a.target='_blank';a.rel='noopener noreferrer';});
-      Prism.highlightAllUnder($('rendered'));
-      $('rendered').querySelectorAll('.arithmatex').forEach(el=>{
-        const text=el.textContent;const display=text.startsWith('\\[');
-        katex.render(text.slice(2,-2),el,{displayMode:display,throwOnError:false,trust:false});
-      });
+      render($('rendered'), result.html);
     }catch(e){$('rendered').textContent='Preview unavailable. Source and draft are intact.';showError(e.message);}
   }
   $('source-mode').onclick=()=>setView('source');$('rendered-mode').onclick=()=>setView('rendered');

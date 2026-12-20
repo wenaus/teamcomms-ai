@@ -384,6 +384,13 @@
       const remove = node('button', 'Delete', 'delete-note');
       remove.onclick = async () => {
         closeBoardMenu();
+        if (source.session === '_tcboard') {
+          // The team site confirms and enforces the signed-in user's rights.
+          const url = new URL(source.boardUrl);
+          url.searchParams.set('action', 'delete');
+          window.open(url.href, '_blank', 'noopener,noreferrer');
+          return;
+        }
         const name = names.get(source.session).name;
         if (!confirm('Delete this item from ' + name + '? The source stays intact.')) return;
         try {
@@ -445,8 +452,12 @@
           boardResult('Copied. Add the tag scroll-board in Entries.');
         } else if (shared) {
           const url = new URL(boards.dataset.team);
-          url.hash = 'draft=' + encodeURIComponent(value);
+          const reference = crypto.randomUUID();
+          const draft = new URLSearchParams({draft:value});
+          if (source) draft.set('ref', reference);
+          url.hash = draft.toString();
           window.open(url.href, '_blank', 'noopener,noreferrer');
+          if (source) await saveNote({teamDraft:true, reference, origin:source.id, parts:parts.map(p => p.id)});
         } else {
           const result = await saveNote({text:value, id:editing?.id, revision:editing?.revision});
           const target = address(result.id, '', [id], false, {pins:new Set()});

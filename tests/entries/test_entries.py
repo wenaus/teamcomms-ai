@@ -206,3 +206,40 @@ def test_create_slug_conflict_is_atomic(team):
     assert client.post("/api/entries", json=request).status_code == 409
     assert Entry.objects.count() == Revision.objects.count() == 1
     assert client.get("/api/entries?slug=design").json()["entries"][0]["entry_id"] == result["entry_id"]
+
+
+def test_board_removal_is_limited_to_creator_or_admin(team):
+    from teamcomms.entries.editing import preview_edits
+    from teamcomms.entries.edit_schemas import PreviewEdits
+    from teamcomms.entries.schemas import CreateEntry, ReadEntry, RestoreEntry
+
+    _, token, record = team
+    admin = authenticate(token)
+
+    def writer(name):
+        person = Participant.objects.create(name=name, kind="human")
+        member = Membership.objects.create(team_id=record["team_id"], participant=person)
+        return authenticate(mint_credential(member, {"entries:read", "entries:write"})[1])
+
+    owner, editor = writer("Owner"), writer("Editor")
+    key = operations.create_entry(owner, CreateEntry(state={"content": "Original"}))["entry_id"]
+
+    def change(actor, rev, **changes):
+        operations.update_entry(actor, UpdateEntry(entry_id=key, expected_revision=rev, changes=changes))
+
+    change(owner, 1, tags=["scroll-board"])
+    change(editor, 2, content="Edited")
+    saved = operations.read_entry(editor, ReadEntry(entry_id=key))
+    assert saved["creator_id"] == str(owner.participant_id) != saved["author_id"]
+    for fields in [{"tags": []}, {"status": "archived"}]:
+        with pytest.raises(AccessError) as error:
+            change(editor, 3, **fields)
+        assert error.value.status == 403
+        with pytest.raises(AccessError):
+            preview_edits(editor, PreviewEdits(operation_id=uuid4(), entries=[{
+                "entry_id": key, "expected_revision": 3, "edits": [{"op": "fields", "changes": fields}]}]))
+    with pytest.raises(AccessError):
+        operations.restore_entry(editor, RestoreEntry(entry_id=key, expected_revision=3, revision=1))
+    change(owner, 3, status="archived")
+    change(owner, 4, status="active")
+    change(admin, 5, status="archived")

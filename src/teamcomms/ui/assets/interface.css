@@ -22,3 +22,13 @@ html { background:var(--bg); color:var(--fg); }
 #notify-guide { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:20px 24px; margin-bottom:24px; }
 #notify-guide p { max-width:90ch; }
 .capcom label input[type=checkbox] { display:inline-block; width:auto; }
+
+#team-board { max-width: 68em; margin-inline: auto; overflow-wrap: anywhere }
+#team-board .row { align-items: center; gap: 1em; flex-wrap: wrap }
+#board-create input, #board-create textarea { display: block; width: 100%; margin-block: .75em }
+#board-menu summary { cursor: pointer }
+#board-menu[open] { display: flex; gap: .75em; align-items: center }
+#board-item { margin-block: 1em }
+#board-item:empty { display: none }
+#board-item pre { overflow-x: auto }
+#board-item img { max-width: 100% }
