@@ -194,3 +194,7 @@ mark { color: #ffdb92; background: #55412d }
 #board-result { position: fixed; left: 50%; transform: translate(-50%, -50%); z-index: 110;
   padding: 4px 12px; border-radius: 5px; box-shadow: 0 3px 10px #0008; font-size: 12px }
 #board-result button { font-size: 12px; margin-left: 8px }
+#bands button.unread { border-color: #dab95d; color: #ffdb92 }
+#bands button.unread::after { content: ' ●'; font-size: 10px }
+article.unread { border-left-color: #dab95d; background-color: #302c22 }
+.meta .board-link { color: var(--mint); font-weight: 400 }

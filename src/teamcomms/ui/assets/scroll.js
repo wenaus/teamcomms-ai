@@ -89,6 +89,7 @@
     b.textContent = text;
     b.setAttribute('aria-pressed', id === null ? !selected.size : selected.has(id));
     b.classList.toggle('pinned', pinned.has(id));
+    b.classList.toggle('unread', !!names.get(id)?.unread);
     return b;
   }
   const tail = () => { main.scrollTop = main.scrollHeight; };
@@ -232,6 +233,44 @@
     }));
   }
   const boards = document.querySelector('meta[name="scroll-board"]');
+  // Keep the highlight for this visit. Only acknowledge visible items after
+  // the reader has had time to see them, even when several streams are pinned.
+  const seenThisVisit = new Map();
+  const visibleSince = new Map();
+  let savingSeen = false;
+  async function markVisible() {
+    if (!boards?.dataset.seen || savingSeen) return;
+    if (!document.hasFocus() || document.hidden || $('board-editor').open) {
+      visibleSince.clear();
+      return;
+    }
+    const box = main.getBoundingClientRect();
+    const now = performance.now();
+    const viewed = {};
+    for (const row of rows) {
+      if (!row.unread || seenThisVisit.get(row.id) === row.unread) continue;
+      const rect = $('turn-' + row.id)?.getBoundingClientRect();
+      if (!rect || !rect.height || rect.bottom < box.top + 12 || rect.top > box.bottom - 12) {
+        visibleSince.delete(row.id);
+        continue;
+      }
+      if (!visibleSince.has(row.id)) visibleSince.set(row.id, now);
+      if (now - visibleSince.get(row.id) >= 800) viewed[row.id] = row.unread;
+      if (Object.keys(viewed).length === 100) break;
+    }
+    if (!Object.keys(viewed).length) return;
+    savingSeen = true;
+    try {
+      const response = await fetch(boards.dataset.seen, {method:'POST', credentials:'same-origin',
+        redirect:'error', headers:{'X-CSRFToken':boards.dataset.csrf, 'Content-Type':'application/json'},
+        body:JSON.stringify(viewed)});
+      if (response.ok) {
+        for (const [id, stamp] of Object.entries(viewed)) seenThisVisit.set(id, stamp);
+      }
+    } catch { /* Leave unseen until a later successful update. */ }
+    finally { savingSeen = false; }
+  }
+  if (boards?.dataset.seen) setInterval(markVisible, 500);
   const destinations = () => Array.from(names).filter(([, s]) => s.kind === 'board');
   function boardButtons() {
     if (!boards) return;
@@ -258,19 +297,51 @@
     clearTimeout(boardTimer);
     boardTimer = setTimeout(() => { banner.hidden = true; }, 3000);
   }
-  function boardMenu(button, source, text) {
+  let boardOpener;
+  function closeBoardMenu() {
+    if (!boardOpener) return;
+    const opener = boardOpener;
+    boardOpener = null;
+    $('board-menu').hidePopover();
+    opener.setAttribute('aria-expanded', 'false');
+    if (document.activeElement === opener) opener.blur();
+  }
+  document.addEventListener('pointerdown', e => {
+    if (boardOpener && !boardOpener.contains(e.target) && !$('board-menu').contains(e.target))
+      closeBoardMenu();
+  });
+  document.addEventListener('keydown', e => {
+    if (boardOpener && e.key === 'Escape') {
+      e.preventDefault();
+      closeBoardMenu();
+    }
+  });
+  main.addEventListener('scroll', closeBoardMenu);
+  window.addEventListener('resize', closeBoardMenu);
+  function boardMenu(button, source, text, parts) {
     const menu = $('board-menu');
-    if (menu.matches(':popover-open')) menu.hidePopover();
+    const same = boardOpener === button;
+    closeBoardMenu();
+    if (same) return;
+    boardOpener = button;
+    button.setAttribute('aria-expanded', 'true');
     menu.replaceChildren();
     for (const [id, s] of destinations()) {
       if (id === source?.session) continue;
       const item = node('button', source ? 'To ' + s.name : s.name);
       item.onclick = async () => {
-        menu.hidePopover();
+        closeBoardMenu();
         if (source && id === '_myboard') {
           button.disabled = true;
           try {
-            const saved = await saveNote({origin:source.id, text});
+            const saved = await saveNote({origin:source.id, parts:parts.map(p => p.id), text});
+            const anchor = capture();
+            for (const part of parts) {
+              part.boardLinks ||= [];
+              if (!part.boardLinks.some(link => link.id === saved.id))
+                part.boardLinks.push({id:saved.id, board:id});
+            }
+            draw(anchor);
             const show = node('button', 'Show');
             show.onclick = () => navigate(address(saved.id, '', [id], false, {pins:new Set()}));
             boardResult('Added to My board', show);
@@ -278,7 +349,7 @@
             $('error').textContent = e.message;
             $('error').hidden = false;
           } finally { button.disabled = false; }
-        } else compose(id, text);
+        } else compose(id, text, null, source, parts);
       };
       menu.append(item);
     }
@@ -298,14 +369,15 @@
     if (!response.ok) throw Error(result.error || 'Could not save this item.');
     return result;
   }
-  function compose(id, text = '', editing = null) {
+  function compose(id, text = '', editing = null, source, parts) {
     const shared = id === '_tcboard';
     const manual = shared && boards.dataset.team.endsWith('/entries');
     const dialog = $('board-editor');
     $('board-heading').textContent = names.get(id).name;
     $('board-help').textContent = manual ?
       'Copy the text, then choose New in TeamComms. Paste, add the tag scroll-board and save to share with the team.' : shared ?
-      'Only the text below goes to the team. Review it before continuing to TeamComms.' : 'Markdown';
+      'Review the text before continuing to TeamComms.' : 'Markdown';
+    if (shared && source) $('board-help').textContent += ' A random reference links the saved copy back to this turn. The source link stays private.';
     $('board-error').textContent = '';
     $('board-text').value = text;
     const save = $('board-save');
@@ -319,7 +391,13 @@
       save.disabled = true;
       try {
         if (manual) {
-          const copied = navigator.clipboard.writeText(value);
+          const copy = async () => {
+            if (!source) return value;
+            const {reference} = await saveNote({teamDraft:true, origin:source.id, parts:parts.map(p => p.id), text:value});
+            return value + '\n\n<!-- scroll-ref:' + reference + ' -->';
+          };
+          const copied = navigator.clipboard.write([new ClipboardItem({'text/plain':
+            copy().then(text => new Blob([text], {type:'text/plain'}))})]);
           window.open(boards.dataset.team, '_blank', 'noopener,noreferrer');
           await copied;
           boardResult('Copied. Add the tag scroll-board in Entries.');
@@ -525,6 +603,7 @@
   function card(row, parts = [row], filtered = 0) {
     const article = node('article');
     article.dataset.role = row.role;
+    article.classList.toggle('unread', !!row.unread);
     article.id = 'turn-' + row.id;
     const top = node('div', undefined, 'meta');
     const toggle = node('button');
@@ -549,7 +628,9 @@
       const menu = node('button', '☰', 'board-action');
       menu.title = 'Add to board';
       menu.setAttribute('aria-label', menu.title);
-      menu.onclick = () => boardMenu(menu, source, fullText());
+      menu.setAttribute('aria-controls', 'board-menu');
+      menu.setAttribute('aria-expanded', 'false');
+      menu.onclick = () => boardMenu(menu, source, fullText(), parts);
       top.append(menu);
     }
     const speaker = node('button', row.speaker);
@@ -579,11 +660,11 @@
       const edit = node('button', 'Edit');
       edit.onclick = () => compose(row.session, row.text, row);
       top.append(edit);
-      if (row.origin) {
+    }
+    if (row.origin) {
         const original = node('button', 'Source');
         original.onclick = () => navigate(address(row.origin, '', row.originBoard ? [row.originBoard] : [], false, {pins:new Set()}));
         top.append(original);
-      }
     }
     if (source.href) {
       top.append(copyButton('copy_link', 'Copy the entry URL for the ' + which,
@@ -620,6 +701,13 @@
         navigate(scrollpoint(), true);
       };
       top.append(context);
+    }
+    const links = new Map();
+    for (const part of parts) for (const ref of part.boardLinks || []) links.set(ref.id, ref.board);
+    for (const [key, board] of links) {
+      const target = node('button', 'In ' + names.get(board).name, 'board-link');
+      target.onclick = () => navigate(address(key, '', [board], false, {pins:new Set()}));
+      top.append(target);
     }
     const body = node('div');
     article.append(top, body);
@@ -775,6 +863,10 @@
       const seen = new Map(rows.map(r => [r.id, r]));
       let revised = false;
       for (const item of data.turns) {
+        if (seen.has(item.id) && JSON.stringify(item.boardLinks) !== JSON.stringify(seen.get(item.id).boardLinks)) {
+          seen.get(item.id).boardLinks = item.boardLinks;
+          revised = true;
+        }
         if (item.revision && seen.has(item.id) && seen.get(item.id).revision !== item.revision) {
           Object.assign(seen.get(item.id), prepare(item));
           revised = true;
@@ -787,7 +879,7 @@
         if ((!dir || poll) && (!selected.size || selected.has(id))) latest = Math.max(latest, s.latest || 0);
         const previous = names.get(id);
         if (previous && previous.latest > s.latest) continue;
-        if (!previous || previous.latest !== s.latest || previous.name !== s.name || previous.kind !== s.kind ||
+        if (!previous || previous.latest !== s.latest || previous.name !== s.name || previous.kind !== s.kind || previous.unread !== s.unread ||
             JSON.stringify(previous.people) !== JSON.stringify(s.people)) changed = true;
         names.set(id, s);
       }
@@ -849,6 +941,8 @@
   }
   function restore() {
     closeHistory();
+    closeBoardMenu();
+    visibleSince.clear(); seenThisVisit.clear();
     $('board-result').hidden = true;
     clearTimeout(saveTimer);
     step = history.state?.scrollStep || 0;
