@@ -100,6 +100,7 @@ def team_feed(actor, params):
     for row in batch:
         sid = str(row.session_id)
         turns.append(dict(id=str(row.pk), time=row.occurred_at.timestamp(), session=sid,
+                          ai_peer=row.role == 'peer' and row.attribution.get('kind') == 'ai',
                           role=row.role, phase=row.phase, speaker=row.attribution.get('name') or row.role,
                           text=row.content, client=row.session.client))
     return dict(turns=render_turns(turns, params), sessions=choices, before=before, after=after)

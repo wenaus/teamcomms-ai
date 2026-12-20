@@ -207,9 +207,9 @@
     $('links').replaceChildren(...found.values());
   }
   function fold(r) {
-    if (!distilled || query || r.id === focus || expanded.has(r.id)) return false;
+    if (!distilled || query || r.id === focus) return false;
     if (['user','human','gap'].includes(r.role)) return false;
-    return ['system','harness'].includes(r.role) || r.phase === 'commentary' ||
+    return r.ai_peer || ['system','harness'].includes(r.role) || r.phase === 'commentary' ||
       (r.role === 'assistant' && r.phase !== 'final' && r.text.length < 380 &&
         /^(?:I[’']ll (?:check|look|inspect|verify|trace|review|read|test|run|compare|start|update|try|search|take a look)\b|Let me (?:check|look|verify|read|try)\b)/i.test(r.text));
   }
@@ -224,7 +224,28 @@
     }
     el.append(value.slice(pos));
   }
-  function card(row) {
+  function joins(previous, next) {
+    return distilled && !query && next && ['user', 'human'].includes(previous.role)
+      && previous.role === next.role && previous.session === next.session
+      && previous.session !== '_other' && previous.speaker === next.speaker
+      && Math.abs(next.time - previous.time) <= 300;
+  }
+  function copyButton(label, title, value) {
+    const b = node('button', label, 'copy ' + label);
+    b.title = title;
+    b.onclick = async () => {
+      const text = value();
+      try {
+        await navigator.clipboard.writeText(text);
+        b.textContent = 'Copied';
+        setTimeout(() => { b.textContent = label; }, 1500);
+      } catch {
+        window.prompt(title, text);
+      }
+    };
+    return b;
+  }
+  function card(row, parts = [row], filtered = 0) {
     const article = node('article');
     article.dataset.role = row.role;
     article.id = 'turn-' + row.id;
@@ -234,25 +255,43 @@
     const label = name?.name || row.client;
     const meta = node('span', [label, row.phase === 'commentary' ? 'progress' : ''].filter(Boolean).join(' · '));
     meta.title = [name?.host, row.client, row.session].filter(Boolean).join(' · ');
+    if (parts.length > 1) {
+      meta.append(' · ' + parts.length + ' turns');
+      meta.title += '\nTurn off Distilled for individual turns and links';
+    }
     const date = new Date(row.time * 1000);
     const stamp = node('time', date.toLocaleString('en-GB', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}));
     stamp.title = date.toString();
-    const permalink = node('button', 'Copy link', 'copy');
-    permalink.title = 'Copy a link to this turn in Scroll with the current session selection';
-    permalink.onclick = async () => {
-      const url = new URL(address(row.id), location.href).href;
-      try {
-        await navigator.clipboard.writeText(url);
-        permalink.textContent = 'Copied';
-        setTimeout(() => { permalink.textContent = 'Copy link'; }, 1500);
-      } catch {
-        window.prompt('Copy this link to the turn', url);
-      }
-    };
-    top.append(toggle, meta, stamp, permalink);
-    if (row.href) {
-      const entry = link('Entry ↗', row.href);
-      entry.title = 'Open the original TJAI entry in a new tab';
+    top.append(toggle, meta);
+    if (filtered) {
+      const id = 'joined-' + row.id;
+      const visible = unfolded.has(id);
+      const show = node('button', (visible ? '▾ ' : '▸ ') + filtered + ' filtered turn' +
+        (filtered === 1 ? '' : 's'), 'filtered');
+      show.setAttribute('aria-expanded', visible);
+      show.title = visible ? 'Join the messages again' : 'Show the original turns in order';
+      show.onclick = () => {
+        const anchor = capture();
+        if (visible) unfolded.delete(id); else unfolded.add(id);
+        draw(anchor);
+        remember();
+      };
+      top.append(show);
+    }
+    top.append(stamp);
+    const source = parts.find(part => part.id === focus) || row;
+    const which = parts.length > 1 ? (source === row ? 'first turn' : 'linked turn') : 'turn';
+    if (source.href) {
+      top.append(copyButton('copy_link', 'Copy the TJAI entry URL for the ' + which,
+        () => new URL(source.href, location.href).href));
+    }
+    top.append(copyButton('copy_text', 'Copy full text including Markdown',
+      () => parts.map(part => part.text).join(' ')));
+    top.append(copyButton('copy_scrollpoint', 'Copy a link to this point in Scroll with surrounding dialog',
+      () => new URL(address(source.id), location.href).href));
+    if (source.href) {
+      const entry = link('Entry ↗', source.href);
+      entry.title = 'Open the TJAI entry for the ' + which + ' in a new tab';
       top.append(entry);
     }
     if (query) {
@@ -263,18 +302,30 @@
     const body = node('div');
     article.append(top, body);
     function layout() {
-      const open = expanded.has(row.id);
+      const open = parts.some(part => expanded.has(part.id));
       toggle.textContent = (open ? '▾ ' : '▸ ') + row.speaker;
       toggle.setAttribute('aria-expanded', open);
       article.classList.toggle('expanded', open);
       body.className = open ? 'text' : 'text preview';
-      const content = row.content.cloneNode(true);
+      const content = document.createDocumentFragment();
+      for (const part of parts) {
+        const fragment = part.content.cloneNode(true);
+        if (part !== row) {
+          content.append(' ');
+          if (fragment.firstElementChild) fragment.firstElementChild.id = 'turn-' + part.id;
+        }
+        content.append(fragment);
+      }
+      body.classList.toggle('joined', parts.length > 1);
+      body.classList.toggle('short', parts.length > 1 && content.textContent.length <= 600);
       body.replaceChildren(open ? content : preview(content));
     }
     article.onclick = e => {
       if (e.target.closest('a') || (e.target.closest('button') && e.target !== toggle) ||
           (e.target !== toggle && !getSelection().isCollapsed)) return;
-      if (expanded.has(row.id)) expanded.delete(row.id); else expanded.add(row.id);
+      if (parts.some(part => expanded.has(part.id))) {
+        for (const part of parts) expanded.delete(part.id);
+      } else expanded.add(row.id);
       layout();
       if (article.getBoundingClientRect().top < main.getBoundingClientRect().top)
         article.scrollIntoView({block:'start'});
@@ -298,8 +349,28 @@
   function draw(anchor) {
     const content = document.createDocumentFragment();
     let gap;
-    for (const row of rows) {
-      if (!fold(row)) { gap = null; content.append(card(row)); continue; }
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (!fold(row)) {
+        gap = null;
+        const first = i;
+        const parts = [row];
+        while (i + 1 < rows.length) {
+          let next = i + 1;
+          while (next < rows.length && fold(rows[next])) next++;
+          if (!joins(rows[i], rows[next])) break;
+          parts.push(rows[next]);
+          i = next;
+        }
+        const filtered = i - first + 1 - parts.length;
+        if (filtered && unfolded.has('joined-' + row.id)) {
+          content.append(card(row, [row], filtered));
+          for (let j = first + 1; j <= i; j++) content.append(card(rows[j]));
+        } else {
+          content.append(card(row, parts, filtered));
+        }
+        continue;
+      }
       if (!gap) {
         const group = node('details');
         group.id = 'gap-' + row.id;
@@ -391,7 +462,7 @@
           const target = el?.closest('details:not([open])') || el;
           if (target) restorePosition({id:target.id, y:main.getBoundingClientRect().top - reading.offset});
           reading = null;
-        } else if (focus) $('turn-' + focus)?.scrollIntoView({block:'start'});
+        } else if (focus) $('turn-' + focus)?.closest('article')?.scrollIntoView({block:'start'});
         else if (!follow) tail();
       }
       syncFollow();

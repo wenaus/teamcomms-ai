@@ -43,6 +43,7 @@ article.expanded { background: #202831; border-left-color: var(--link) }
 .meta button { font-size: 12px; font-weight: 600; padding: 0; border: none; color: var(--link); background: transparent; min-height: auto }
 [data-role=human] .meta button, [data-role=user] .meta button { color: var(--mint) }
 .meta a, .meta button.copy { font-size: 11px; font-weight: 400; color: var(--link) }
+article .meta button.filtered { font-weight: 400; color: var(--muted) }
 .text { overflow-wrap: anywhere }
 .text a { text-decoration: underline; text-underline-offset: 2px }
 .text strong { color: #fff }
@@ -60,6 +61,8 @@ article.expanded { background: #202831; border-left-color: var(--link) }
 .preview * { display: inline; font-size: inherit; padding: 0; margin: 0; border: 0; white-space: normal }
 .preview br { display: none }
 .preview :is(p, li, td, th, h1, h2, h3, h4, h5, h6)::after { content: ' ' }
+.joined > p { display: inline; margin: 0 }
+.joined.short.preview { display: block }
 .expanded .text { margin: 6px 0; line-height: 1.6 }
 #turns > details > summary, .page { display: block; text-align: left; width: 100%; color: var(--muted); padding: 5px 15px; font-size: 12px }
 #turns > details > summary { border-bottom: 1px solid var(--line); background: #1b1e22 }

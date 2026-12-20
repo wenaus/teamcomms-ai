@@ -18,8 +18,10 @@ order of their latest visible dialog turn, most recent first. Each shows
 how long ago that turn occurred. Both previews and expanded turns use the
 Entries Markdown renderer. Click a link to open its destination in another
 tab. Click the surrounding text to expand or collapse the turn. **Distilled**
-folds progress updates and routine records. Each folded group opens in place.
-Turn **Distilled** off to reveal all groups.
+folds progress updates, AI peer messages and routine records. It joins
+consecutive messages from the same human in one session into a paragraph
+when each gap is at most five minutes. Click the filtered count to see the
+intervening turns in order. Turn **Distilled** off for individual turns.
 
 **Links in dialog** collects web addresses automatically from loaded turns
 outside the filtered groups. Each address appears once, in order of its
@@ -27,8 +29,10 @@ latest mention. Hover over a link to see the speaker, session, time and URL.
 
 Search covers the selected sessions' accessible history, including folded
 turns. **Context** opens the conversation around a match. **Back to results**
-returns to the match. **Copy link** copies a URL to the turn with the same session
-selection. Scroll toward either end to load more turns. Scrolling up pauses
+returns to the match. **copy_text** copies the full source text, including
+Markdown. **copy_scrollpoint** copies a URL to the turn in context. When the
+host supplies an entry URL, **copy_link** copies it. Scroll toward either
+end to load more turns. Scrolling up pauses
 automatic scrolling. Returning to the bottom of the list resumes it.
 **Live** returns to the latest turns. The visible live
 page checks for new turns every five seconds.

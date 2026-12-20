@@ -8,7 +8,7 @@ from teamcomms.ui import scroll
 
 
 def check():
-    turns = [dict(id=str(i), text=t, time=1700000100 + i*90,
+    turns = [dict(id=str(i), text=t, href=f'/entry/{i}/', time=1700000100 + i*90,
                   phase='commentary' if i == 2 else 'message',
                   speaker='Observer' if i % 2 else 'Researcher',
                   role='assistant' if i % 2 or i == 2 else 'human',
@@ -59,8 +59,12 @@ def check():
         expect(page.locator('article')).to_have_count(6)
         expect(page.locator('#sessions button').nth(1)).to_contain_text('ops')
         expect(page.locator('#sessions time').first).to_contain_text('ago')
-        page.click('#turn-3 .copy')
-        expect(page.locator('#turn-3 .copy')).to_have_text('Copied')
+        page.click('#turn-3 .copy_link')
+        assert page.evaluate('navigator.clipboard.readText()') == 'https://scroll.test/entry/3/'
+        page.click('#turn-3 .copy_text')
+        assert page.evaluate('navigator.clipboard.readText()') == turns[3]['text']
+        page.click('#turn-3 .copy_scrollpoint')
+        expect(page.locator('#turn-3 .copy_scrollpoint')).to_have_text('Copied')
         assert 'turn=3' in page.evaluate('navigator.clipboard.readText()')
         assert not page.locator('#turn-3.expanded').count()
         expect(page.locator('details summary')).to_contain_text('1 filtered turn')
@@ -102,8 +106,10 @@ def check():
         turns.append(dict(turns[0],id='6',time=turns[-1]['time']+10,text='More data'))
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         expect(page.locator('#turn-6')).to_be_visible()
+        expect(page.locator('#turn-4 .meta')).to_contain_text('2 turns')
+        expect(page.locator('#turn-4 .text')).to_contain_text('alongside the plot. More data')
         expect(page.locator('#sessions button').nth(1)).to_contain_text('analysis')
-        turns.extend(dict(turns[0], id=str(i), time=turns[-1]['time']+1) for i in range(7,181))
+        turns.extend(dict(turns[1], id=str(i), time=turns[-1]['time']+1) for i in range(7,181))
         page.goto('https://scroll.test/scroll?turn=90')
         expect(page.locator('#turn-90.expanded')).to_be_visible()
         expect(page.locator('article')).to_have_count(61)
@@ -155,6 +161,25 @@ def check():
         expect(page.locator('#turn-182')).to_be_attached()
         page.goto(saved)
         check_reading_place()
+        turns.extend([
+            dict(turns[0], id='183', time=2000000000, text='First.'),
+            dict(turns[2], id='184', time=2000000001),
+            dict(turns[2], id='185', time=2000000002, role='peer', ai_peer=True, phase=None),
+            dict(turns[0], id='186', time=2000000003, text='Second.'),
+            dict(turns[0], id='187', time=2000000304, text='Later.'),
+        ])
+        page.goto('https://scroll.test/scroll?session=analysis')
+        expect(page.locator('#turn-183 .text')).to_have_text('First. Second.')
+        expect(page.locator('#turn-183 .filtered')).to_have_text('▸ 2 filtered turns')
+        expect(page.locator('article#turn-187')).to_be_attached()
+        page.click('#turn-183 .copy_text')
+        assert page.evaluate('navigator.clipboard.readText()') == 'First. Second.'
+        page.click('#turn-183 .filtered')
+        expect(page.locator('article#turn-185')).to_be_visible()
+        page.click('#turn-183 .filtered')
+        expect(page.locator('article#turn-185')).to_have_count(0)
+        page.goto('https://scroll.test/scroll?turn=185')
+        expect(page.locator('#turn-185.expanded')).to_be_visible()
         assert not errors, errors
         assert page.evaluate('document.body.scrollWidth <= innerWidth')
         browser.close()
