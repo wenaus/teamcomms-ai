@@ -40,14 +40,29 @@ article.expanded { background: #202831; border-left-color: var(--link) }
 .meta button { font-size: 12px; font-weight: 600; padding: 0; border: none; color: var(--link); background: transparent; min-height: auto }
 [data-role=human] .meta button, [data-role=user] .meta button { color: var(--mint) }
 .meta a, .meta button.copy { font-size: 11px; font-weight: 400; color: var(--link) }
-.text { white-space: pre-wrap; overflow-wrap: anywhere }
+.text { overflow-wrap: anywhere }
+.text a { text-decoration: underline; text-underline-offset: 2px }
+.text strong { color: #fff }
+.text code { font: inherit; color: #efcf97 }
+.text :is(p, pre, ul, ol, blockquote, table, h1, h2, h3, h4, h5, h6) { margin: .55em 0 }
+.text :is(h1, h2, h3, h4, h5, h6) { font-size: 1.06em }
+.text :is(ol, ul) { padding-left: 2em }
+.text blockquote { border-left: 2px solid var(--line); padding-left: .8em }
+.text pre { white-space: pre-wrap; background: #15171a; padding: 6px }
+.text table { border-collapse: collapse }
+.text :is(td, th) { padding: 3px 6px; border: 1px solid var(--line) }
+.text > :first-child { margin-top: 0 }
+.text > :last-child { margin-bottom: 0 }
 .preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.preview * { display: inline; font-size: inherit; padding: 0; margin: 0; border: 0; white-space: normal }
+.preview br { display: none }
+.preview :is(p, li, td, th, h1, h2, h3, h4, h5, h6)::after { content: ' ' }
 .expanded .text { margin: 6px 0; line-height: 1.6 }
-details > summary, .page { display: block; text-align: center; width: 100%; color: var(--muted); padding: 5px; font-size: 12px }
-details > summary { border-bottom: 1px solid var(--line); background: #1b1e22 }
-details > summary:before { content: '▸ ' }
-details[open] > summary:before { content: '▾ ' }
-details > summary:hover { color: var(--link) }
+#turns > details > summary, .page { display: block; text-align: left; width: 100%; color: var(--muted); padding: 5px 15px; font-size: 12px }
+#turns > details > summary { border-bottom: 1px solid var(--line); background: #1b1e22 }
+#turns > details > summary:before { content: '▸ ' }
+#turns > details[open] > summary:before { content: '▾ ' }
+#turns > details > summary:hover { color: var(--link) }
 mark { color: #ffdb92; background: #55412d }
 :focus-visible { outline: 2px solid var(--link); outline-offset: -2px }
 @media (max-width: 480px) {
@@ -55,4 +70,5 @@ mark { color: #ffdb92; background: #55412d }
   .toolbar button, form button { font-size: 12px; padding: 2px 5px }
   .band > span { min-width: auto } .brand { display: none }
   article { padding: 6px 8px }
+  #turns > details > summary, .page { padding-left: 11px }
 }

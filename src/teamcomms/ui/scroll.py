@@ -4,9 +4,20 @@ from pathlib import Path
 
 from django.db.models import Max, Q
 
+from .rendering import render_body
+
 
 ROOT = Path(__file__).parent
 PAGE_SIZE = 60
+
+
+def render_turns(turns, params):
+    """Use the Entries renderer. Live refresh overlaps turns already in the browser."""
+    known = set(params.getlist('known')) if params.get('after') else set()
+    for turn in turns:
+        if turn['id'] not in known:
+            turn['html'] = render_body(turn['text'])
+    return turns
 
 
 def page(*, feed, assets, home, title):
@@ -89,4 +100,4 @@ def team_feed(actor, params):
         turns.append(dict(id=str(row.pk), time=row.occurred_at.timestamp(), session=sid,
                           role=row.role, phase=row.phase, speaker=row.attribution.get('name') or row.role,
                           text=row.content, client=row.session.client))
-    return dict(turns=turns, sessions=choices, before=before, after=after)
+    return dict(turns=render_turns(turns, params), sessions=choices, before=before, after=after)

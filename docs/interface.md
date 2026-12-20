@@ -15,9 +15,10 @@ and URL prefix.
 Open **Scroll** to follow recorded dialog beside a terminal. Select one or
 more sessions, or choose **All** in the Sessions row. Sessions appear in
 order of their latest visible dialog turn, most recent first. Each shows
-how long ago that turn occurred. Expand any preview to read the original text.
-**Distilled** folds
-progress updates and routine records. Each folded group opens in place.
+how long ago that turn occurred. Both previews and expanded turns use the
+Entries Markdown renderer. Click a link to open its destination in another
+tab. Click the surrounding text to expand or collapse the turn. **Distilled**
+folds progress updates and routine records. Each folded group opens in place.
 **All** in the toolbar reveals them together.
 
 **Links in dialog** collects web addresses automatically from loaded turns

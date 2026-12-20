@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from starlette.datastructures import QueryParams
 from playwright.sync_api import expect, sync_playwright
 from teamcomms.ui import scroll
 
@@ -15,7 +16,7 @@ def check():
         'How do the two samples compare? <script>throw 1</script>',
         'The total event counts agree. The question is whether they cover the same range.',
         'Checking the sample definitions.',
-        'The input momenta differ. [Sample list](https://example.org/data)\nSee also the selection notes.',
+        'The **input momenta** differ. [Sample list](https://example.org/data)\nSee also the `**selection**` notes.',
         'Use the overlap for the comparison.\nKeep the original definition alongside the plot.',
         'The reconstruction task completed.'])]
 
@@ -41,7 +42,8 @@ def check():
                 start = max(0, end-60)
             sessions = {s:{'name':s, 'latest':max(t['time'] for t in turns if t['session'] == s)}
                         for s in ['analysis','ops']}
-            route.fulfill(json={'turns':values[start:end], 'sessions':sessions,
+            rendered = scroll.render_turns([dict(t) for t in values[start:end]], QueryParams(url.query))
+            route.fulfill(json={'turns':rendered, 'sessions':sessions,
                                 'before':start > 0, 'after':end < len(values)})
         else:
             route.abort()
@@ -67,7 +69,18 @@ def check():
         page.click('#distilled')
         page.click('summary')
         expect(page.locator('#turn-2')).to_be_visible()
-        page.click('#turn-3 .text')
+        expect(page.locator('#turn-3 .preview strong')).to_have_text('input momenta')
+        expect(page.locator('#turn-3 .preview a')).to_have_text('Sample list')
+        assert '](' not in page.locator('#turn-3 .preview').inner_text()
+        page.context.route('https://example.org/**', lambda r: r.fulfill(body='Target'))
+        with page.expect_popup() as popup:
+            page.click('#turn-3 .preview a')
+        expect(popup.value).to_have_url('https://example.org/data')
+        popup.value.close()
+        expect(page.locator('#turn-3 .preview')).to_be_visible()
+        page.click('#turn-3 .preview strong')
+        expect(page.locator('#turn-3.expanded .text code')).to_have_text('**selection**')
+        expect(page.locator('#turn-3.expanded .text a')).to_have_text('Sample list')
         expect(page.locator('#turn-3 .text a')).to_have_attribute('href','https://example.org/data')
         expect(page.locator('#links a')).to_have_text('Sample list')
         assert 'Observer · analysis' in page.locator('#links a').get_attribute('title')
@@ -77,6 +90,7 @@ def check():
         page.fill('#q', 'momenta')
         page.press('#q','Enter')
         expect(page.locator('article')).to_have_count(1)
+        expect(page.locator('strong mark')).to_have_text('momenta')
         page.get_by_text('Context', exact=True).click()
         expect(page.locator('#turn-3.expanded')).to_be_visible()
         page.click('#resume')

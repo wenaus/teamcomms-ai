@@ -89,21 +89,76 @@
     }
     $('sessions').replaceChildren(...items);
   }
-  // No markup from a transcript is inserted as HTML. Only explicit web links are active.
-  const urls = /(?:\[([^\]\n]{1,160})\]\()?(https?:\/\/[^\s<>"\x60\]]+)/gi;
-  function references(text) {
-    const out = [];
-    for (const match of text.matchAll(urls)) {
-      let url = match[2].replace(/[.,;:!?]+$/, '');
-      while (url.endsWith(')') && url.split(')').length > url.split('(').length) url = url.slice(0, -1);
-      let parsed;
-      try { parsed = new URL(url); } catch { continue; }
-      if (parsed.username || parsed.password) continue;
-      const part = parsed.pathname.split('/').filter(Boolean).pop();
-      const label = match[1] || parsed.searchParams.get('entry_id') || part || parsed.host;
-      out.push({url, label, start:match.index + match[0].length - match[2].length});
+  function prepare(row) {
+    // Only the shared renderer's sanitized result enters the template.
+    const template = document.createElement('template');
+    if (row.html) template.innerHTML = row.html;
+    else template.content.append(row.text);
+    const content = template.content;
+    // Never fetch a resource merely because someone mentioned it in dialog.
+    for (const img of content.querySelectorAll('img')) img.replaceWith(img.alt || '');
+    for (const el of content.querySelectorAll('[style],[class]')) {
+      el.removeAttribute('style');
+      el.removeAttribute('class');
     }
-    return out;
+    const refs = [];
+    for (const a of content.querySelectorAll('a')) {
+      const href = a.getAttribute('href');
+      let url;
+      try { if (href) url = new URL(href, location.href); } catch { /* leave the words */ }
+      if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password ||
+          !/^(https?:\/\/|\/(?!\/))/i.test(href)) {
+        a.replaceWith(...a.childNodes);
+        continue;
+      }
+      a.href = url.href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.title = url.href;
+      const title = a.textContent.trim();
+      const part = url.pathname.split('/').filter(Boolean).pop();
+      const label = title && title !== href ? title : url.searchParams.get('entry_id') || part || url.host;
+      refs.push({url:url.href, label});
+    }
+    if (query) {
+      const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      for (const text of nodes) {
+        const highlighted = document.createDocumentFragment();
+        textWithHits(highlighted, text.data);
+        text.replaceWith(highlighted);
+      }
+    }
+    return {...row, refs, content};
+  }
+  function preview(content) {
+    // Clip rendered text, keeping links and emphasis around the visible words.
+    const hit = content.querySelector('mark');
+    const range = document.createRange();
+    range.selectNodeContents(content);
+    if (hit) range.setEndBefore(hit);
+    const start = hit ? Math.max(0, range.toString().length - 48) : 0;
+    function trim(count, prefix) {
+      const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const text = walker.currentNode;
+        if (count < text.length) {
+          range.selectNodeContents(content);
+          if (prefix) range.setEnd(text, count);
+          else range.setStart(text, count);
+          range.deleteContents();
+          break;
+        }
+        count -= text.length;
+      }
+    }
+    if (start) {
+      trim(start, true);
+      content.prepend('…');
+    }
+    trim(600, false);
+    return content;
   }
   function artifacts() {
     const found = new Map();
@@ -187,20 +242,8 @@
       toggle.setAttribute('aria-expanded', open);
       article.classList.toggle('expanded', open);
       body.className = open ? 'text' : 'text preview';
-      body.replaceChildren();
-      if (open) {
-        let pos = 0;
-        for (const ref of row.refs) {
-          textWithHits(body, row.text.slice(pos, ref.start));
-          body.append(link(ref.url, ref.url));
-          pos = ref.start + ref.url.length;
-        }
-        textWithHits(body, row.text.slice(pos));
-      } else {
-        const hit = query ? row.text.toLowerCase().indexOf(query.toLowerCase()) : -1;
-        const pos = Math.max(0, hit - 48);
-        textWithHits(body, (pos ? '…' : '') + row.text.slice(pos, pos + 600).replace(/\s+/g, ' '));
-      }
+      const content = row.content.cloneNode(true);
+      body.replaceChildren(open ? content : preview(content));
     }
     article.onclick = e => {
       if (e.target.closest('a') || (e.target.closest('button') && e.target !== toggle) ||
@@ -267,6 +310,7 @@
       // Re-read a small overlap. Different sessions can deliver turns out of order.
       const offset = poll && rows.length > 1 ? Math.min(12, rows.length - 1) : 0;
       params.set('after', rows[rows.length - 1 - offset].id);
+      if (offset) for (const row of rows.slice(-offset)) params.append('known', row.id);
     }
     else if (focus || history.state?.result) params.set('turn', focus || history.state.result);
     busy = true;
@@ -279,7 +323,7 @@
       const data = await res.json();
       if (version !== epoch) return;
       $('error').hidden = true;
-      const seen = new Set(rows.map(r => r.id));
+      const seen = new Map(rows.map(r => [r.id, r]));
       const incoming = data.turns.filter(r => !seen.has(r.id));
       let changed = false;
       for (const [id, s] of Object.entries(data.sessions)) {
@@ -293,12 +337,13 @@
         return;
       }
       const anchor = dir && capture();
-      const batch = incoming.map(r => ({...r, refs:references(r.text)}));
+      const batch = incoming.map(prepare);
       if (dir === 'before') { rows.unshift(...batch); before = data.before; }
       else if (dir && rows.length) {
         if (poll) {
           const cursor = rows.findIndex(r => r.id === params.get('after'));
-          rows.splice(cursor + 1, rows.length, ...data.turns.map(r => ({...r, refs:references(r.text)})));
+          for (const row of batch) seen.set(row.id, row);
+          rows.splice(cursor + 1, rows.length, ...data.turns.map(r => seen.get(r.id)));
         } else rows.push(...batch);
         after = data.after;
         if (poll && !follow) pending += batch.length;
