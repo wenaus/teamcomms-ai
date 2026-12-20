@@ -404,13 +404,19 @@ def check():
         action = page.locator('#turn-tc .board-action')
         expect(page.locator('#turn-tc .meta > button').nth(1)).to_have_text('☰')
         action.click()
-        expect(page.locator('#board-menu button')).to_have_text(['My board', 'TC board'])
+        expect(page.locator('#board-menu button')).to_have_text(['To My board', 'To TC board'])
         page.locator('#board-menu button').last.click()
         expect(page.locator('#board-text')).to_have_value('Calibration news')
         page.click('#board-cancel')
         assert not board
         action.click()
         page.locator('#board-menu button').first.click()
+        expect(page.locator('#board-result')).to_be_visible()
+        assert page.locator('#board-result').evaluate('''el => {
+            const rect = el.getBoundingClientRect();
+            return Math.abs(rect.top + rect.height/2 - document.querySelector('main').getBoundingClientRect().top) < 1 &&
+                Math.abs(rect.left + rect.width/2 - innerWidth/2) < 1;
+        }''')
         page.locator('#board-result button').first.click()
         expect(page.locator('#turn-note')).to_contain_text('Calibration news')
         assert 'session=_myboard' in page.url and board[0]['origin'] == 'tc'

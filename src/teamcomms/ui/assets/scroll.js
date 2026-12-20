@@ -249,13 +249,22 @@
     add.hidden = active.length === 0;
     add.onclick = () => active.length === 1 ? compose(active[0]) : boardMenu(add);
   }
+  let boardTimer;
+  function boardResult(message, ...actions) {
+    const banner = $('board-result');
+    banner.replaceChildren(message, ...actions);
+    banner.style.top = main.getBoundingClientRect().top + 'px';
+    banner.hidden = false;
+    clearTimeout(boardTimer);
+    boardTimer = setTimeout(() => { banner.hidden = true; }, 3000);
+  }
   function boardMenu(button, source, text) {
     const menu = $('board-menu');
     if (menu.matches(':popover-open')) menu.hidePopover();
     menu.replaceChildren();
     for (const [id, s] of destinations()) {
       if (id === source?.session) continue;
-      const item = node('button', s.name);
+      const item = node('button', source ? 'To ' + s.name : s.name);
       item.onclick = async () => {
         menu.hidePopover();
         if (source && id === '_myboard') {
@@ -264,11 +273,7 @@
             const saved = await saveNote({origin:source.id, text});
             const show = node('button', 'Show');
             show.onclick = () => navigate(address(saved.id, '', [id], false, {pins:new Set()}));
-            const close = node('button', '×');
-            close.setAttribute('aria-label', 'Dismiss');
-            close.onclick = () => { $('board-result').hidden = true; };
-            $('board-result').replaceChildren('Added to My board', show, close);
-            $('board-result').hidden = false;
+            boardResult('Added to My board', show);
           } catch (e) {
             $('error').textContent = e.message;
             $('error').hidden = false;
@@ -317,10 +322,7 @@
           const copied = navigator.clipboard.writeText(value);
           window.open(boards.dataset.team, '_blank', 'noopener,noreferrer');
           await copied;
-          const close = node('button', '×');
-          close.onclick = () => { $('board-result').hidden = true; };
-          $('board-result').replaceChildren('Copied. In TeamComms choose New, paste, add the tag scroll-board and save.', close);
-          $('board-result').hidden = false;
+          boardResult('Copied. Add the tag scroll-board in Entries.');
         } else if (shared) {
           const url = new URL(boards.dataset.team);
           url.hash = 'draft=' + encodeURIComponent(value);
