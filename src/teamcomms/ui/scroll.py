@@ -51,7 +51,7 @@ def search_since(params):
         raise ValueError('Days back is out of range') from exc
 
 
-def window(rows, params, *, timestamp=None):
+def window(rows, params, *, timestamp=None, additional=None):
     """Page by source ID, or (turn time, ID). Never seek via an unfiltered row."""
     cursors = [(k, params[k]) for k in ('before', 'after', 'turn') if params.get(k)]
     if len(cursors) > 1:
@@ -60,8 +60,7 @@ def window(rows, params, *, timestamp=None):
     fields = [timestamp, 'pk'] if timestamp else ['pk']
     desc = ['-' + f for f in fields]
 
-    def side(op, limit):
-        qs = rows
+    def fetch(qs, op, limit):
         if cursor:
             bound = Q(**{'pk__' + op: pivot.pk})
             if timestamp:
@@ -70,13 +69,23 @@ def window(rows, params, *, timestamp=None):
                 # Give the range scan an explicit start even for timestamp ties.
                 qs = qs.filter(**{timestamp + '__' + op + 'e': t})
             qs = qs.filter(bound)
-        batch = list(qs.order_by(*(desc if op == 'lt' else fields))[:limit + 1])
+        return list(qs.order_by(*(desc if op == 'lt' else fields))[:limit + 1])
+
+    def side(op, limit):
+        batch = fetch(rows, op, limit)
+        if additional is not None:
+            # Disjoint sources can use different partial indexes. Merge only
+            # the requested page from each, with the same cursor and tie break.
+            batch.extend(fetch(additional, op, limit))
+            batch.sort(key=lambda row: tuple(getattr(row, f) for f in fields), reverse=op == 'lt')
         return batch[:limit], len(batch) > limit
 
     if cursor:
         if len(cursor) > 80:
             raise ValueError('Invalid turn')
         pivot = rows.filter(pk=cursor).first()
+        if pivot is None and additional is not None:
+            pivot = additional.filter(pk=cursor).first()
         if pivot is None:
             raise ValueError('Turn unavailable in this selection')
     if direction == 'turn':
