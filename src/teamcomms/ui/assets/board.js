@@ -24,7 +24,7 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
       $('board-message').textContent = 'This item is no longer on the board.';
       return;
     }
-    const heading = title || 'Board item';
+    const heading = title || 'Whiteboard item';
     document.title = document.title + ' · ' + heading;
     const actions = $('board-actions');
     actions.append(node('time', new Date(item.created_at).toLocaleString()), ' · revision ' + item.revision);
@@ -32,7 +32,7 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
     copy.onclick = async () => {
       const target = new URL(url(itemId), location.href).href;
       try { await navigator.clipboard.writeText(target); copy.textContent = 'Copied'; }
-      catch { prompt('Copy board link', target); }
+      catch { prompt('Copy Whiteboard link', target); }
     };
     actions.append(copy);
     if (write) actions.append(link('Edit', prefix + '/entries/' + itemId));
@@ -44,7 +44,7 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
       const remove = $('board-delete');
       remove.onclick = async () => {
         menu.open = false;
-        if (!confirm('Delete this item from TC board for everyone? Its revision history and source will remain.')) return;
+        if (!confirm('Delete this item from the Whiteboard for everyone? Its revision history and source will remain.')) return;
         remove.disabled = true;
         try {
           await api('/api/entries/update', {entry_id:itemId, expected_revision:item.revision, changes:{status:'archived'}});

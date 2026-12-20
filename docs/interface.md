@@ -2,7 +2,7 @@
 
 The TeamComms home page opens **Scroll** for readers with Dialog access.
 It uses the same viewer as TJAI and shows only the dialog shared with this team.
-The menu also opens **TC board**, **Capcom**, **Entries**, **Sessions**,
+The menu also opens **Whiteboard**, **Capcom**, **Entries**, **Sessions**,
 **Dialog** and the **Notify LLM** guide. The guide at `/?guide=notify` also
 serves as the landing page for Entries readers without Dialog access.
 
@@ -90,9 +90,9 @@ age of the latest entry. The name opens the full board. A turn’s **☰**
 menu starts an independent copy. **Source** returns to the original and
 **In My board** or **In TC board** goes back to the copy.
 
-**copy_link** on My board opens the item in the owner’s Scroll. On TC board
+**copy_link** on My board opens the item in the owner’s Scroll. On the Whiteboard
 it opens the rendered item in TeamComms. A teammate can follow that link
-with their own team login. **TC board** returns to the list. **Edit** opens
+with their own team login. **Whiteboard** returns to the list. **Edit** opens
 the Entries editor and its revision history.
 
 A draft sent from a personal Scroll opens for review on the team site.
@@ -100,8 +100,8 @@ Only **Share with team** publishes it under the signed-in account. The
 personal site keeps the original turn IDs. An opaque reference on the team
 copy lets the personal site recover the source link after synchronization.
 
-**☰ → Delete** asks for confirmation and leaves the source intact. On TC
-board the creator or a team admin can archive an item. Other writers can
+**☰ → Delete** asks for confirmation and leaves the source intact. On the
+Whiteboard the creator or a team admin can archive an item. Other writers can
 edit it. The Entries service checks removal through status changes, tag
 changes, batch edits and restores. Archived items retain their history.
 

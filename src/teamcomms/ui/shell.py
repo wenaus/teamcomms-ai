@@ -14,7 +14,7 @@ RENDER = ('vendor/prism/1.29.0/prism.min.js',
           'vendor/prism/1.29.0/components/prism-json.min.js', 'vendor/katex/0.16.11/katex.min.js')
 PACKS = {'editor': EDITOR + RENDER, 'item': RENDER + ('board.js',), 'board': ('board.js',),
          'capcom': ('capcom.js',), 'directory': ('directory.js',), 'list': ('list.js',)}
-SECTIONS = [('Scroll', '/scroll'), ('TC board', '/entries?board=tc'), ('Capcom', '/capcom'),
+SECTIONS = [('Scroll', '/scroll'), ('Whiteboard', '/entries?board=tc'), ('Capcom', '/capcom'),
             ('Entries', '/entries'),
             ('Sessions', '/sessions'), ('Dialog', '/dialog'), ('Notify LLM', '/?guide=notify')]
 
@@ -52,7 +52,7 @@ def page(prefix, path, query, config):
     section = path.strip('/').partition('/')[0].capitalize()
     pack = 'editor'
     if section == 'Entries' and query.get('board') == 'tc':
-        section, pack = 'TC board', 'item' if path.startswith('/entries/') else 'board'
+        section, pack = 'Whiteboard', 'item' if path.startswith('/entries/') else 'board'
     elif path in {'/entries', '/inflight'} and 'new' not in query and 'source_entry' not in query:
         pack = 'list'
     elif section == 'Capcom':
@@ -64,7 +64,7 @@ def page(prefix, path, query, config):
     controls = ('<span id="identity"></span><label>Theme '
                 '<select id="theme"><option value="system">System</option>'
                 '<option value="light">Light</option><option value="dark">Dark</option></select></label>')
-    template = {'TC board': 'board', 'Dialog': 'dialog', 'Sessions': 'directory',
+    template = {'Whiteboard': 'board', 'Dialog': 'dialog', 'Sessions': 'directory',
                 'Notify LLM': 'notify-llm', 'Capcom': None}.get(section, 'entries')
     if pack == 'list':
         template = 'list'
