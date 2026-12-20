@@ -207,7 +207,6 @@ def check():
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         expect(page.locator('#turn-182')).to_be_attached()
         assert main.evaluate(distance) <= 1
-        page.click('#compact')
         page.click('#distilled')
         page.locator('#turn-90').evaluate("el => el.scrollIntoView({block:'start'})")
         main.evaluate('el => el.scrollTop += 13')
@@ -218,7 +217,7 @@ def check():
         saved = page.url
         def check_reading_place():
             expect(page.locator('#turn-90.expanded')).to_be_attached()
-            expect(page.locator('#bands')).to_be_hidden()
+            expect(page.locator('#sessions')).to_be_visible()
             expect(page.locator('#distilled')).to_have_attribute('aria-pressed', 'false')
             assert abs(main.bounding_box()['y'] - page.locator('#turn-90').bounding_box()['y'] - 13) < 2
         page.click('#live')

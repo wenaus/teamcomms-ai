@@ -14,7 +14,7 @@
   let expandAll = false, exceptions = new Set();
   const canCollapse = () => expandAll || exceptions.size > 0 || unfolded.size > 0;
   let before = false, after = false, follow = false, busy = false, epoch = 0, pending = 0;
-  let distilled = true, compact = false, query = '', focus = '';
+  let distilled = true, query = '', focus = '';
   const node = (tag, text, cls) => {
     const n = document.createElement(tag);
     if (text !== undefined) n.textContent = text;
@@ -70,7 +70,6 @@
     if (q) p.set('q', q);
     if (turn) p.set('turn', turn);
     if (!distilled) p.set('view', 'all');
-    if (compact) p.set('compact', '1');
     if (expandAll) p.set('open', 'all');
     if (save) {
       const a = !follow && capture();
@@ -114,9 +113,6 @@
     $('collapse').textContent = canCollapse() ? 'Collapse all' : 'Expand all';
     $('collapse').setAttribute('aria-expanded', canCollapse());
     $('copy-all').disabled = !$('turns').querySelector(shownCards);
-    $('bands').hidden = compact;
-    $('compact').textContent = compact ? 'More' : 'Less';
-    $('compact').setAttribute('aria-expanded', !compact);
   }
   function ago(stamp) {
     const seconds = Math.floor(Date.now() / 1000 - stamp);
@@ -557,7 +553,6 @@
     pinned = new Set(p.getAll('pin'));
     selected = new Set([...pinned, ...p.getAll('session')]);
     distilled = p.get('view') !== 'all';
-    compact = p.get('compact') === '1';
     expandAll = p.get('open') === 'all';
     const overrides = expandAll ? p.get('closed') : (p.get('open') ?? focus);
     exceptions = new Set((overrides || '').split(',').filter(Boolean));
@@ -576,13 +571,6 @@
     const anchor = capture();
     distilled = !distilled;
     draw(anchor);
-    remember();
-  };
-  $('compact').onclick = () => {
-    const a = capture();
-    compact = !compact;
-    status();
-    if (follow) tail(); else restorePosition(a);
     remember();
   };
   $('older').onclick = () => { follow = false; load('before'); };
