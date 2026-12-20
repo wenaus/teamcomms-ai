@@ -1,0 +1,332 @@
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const main = document.querySelector('main');
+  const feed = document.body.dataset.feed;
+  const prefs = 'dialog-scroll:' + location.pathname;
+  let rows = [], selected = new Set(), names = new Map(), expanded = new Set(), unfolded = new Set();
+  let before = false, after = false, follow = false, busy = false, epoch = 0, pending = 0;
+  let distilled = true, compact = false, query = '', focus = '';
+  const node = (tag, text, cls) => {
+    const n = document.createElement(tag);
+    if (text !== undefined) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  };
+  const link = (title, url) => {
+    const a = node('a', title);
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    return a;
+  };
+  const button = (text, fn, active) => {
+    const b = node('button', text);
+    b.setAttribute('aria-pressed', active);
+    b.onclick = fn;
+    return b;
+  };
+  const tail = () => { main.scrollTop = main.scrollHeight; };
+  function remember() {
+    try { localStorage.setItem(prefs, JSON.stringify({distilled, compact, sessions: [...selected]})); }
+    catch { /* The URL still carries the selection in private browsing. */ }
+  }
+  function address(turn = '', q = '', sessions = selected) {
+    const p = new URLSearchParams();
+    for (const s of sessions) p.append('session', s);
+    if (q) p.set('q', q);
+    if (turn) p.set('turn', turn);
+    p.set('view', distilled ? 'distilled' : 'all');
+    return location.pathname + '?' + p;
+  }
+  function status() {
+    $('live').setAttribute('aria-pressed', follow);
+    $('live').textContent = pending ? 'Live +' + pending : 'Live';
+    $('count').textContent = busy ? 'Loading…' :
+      (rows.length ? rows.length + (query ? ' matches' : ' turns') +
+        (follow ? ' · following' : focus ? ' · context' : '') : 'No matching turns');
+    $('older').hidden = !before;
+    $('newer').hidden = !after;
+    $('resume').hidden = !focus || !history.state?.search;
+    $('all').setAttribute('aria-pressed', !distilled);
+    $('distilled').setAttribute('aria-pressed', distilled);
+    $('bands').hidden = compact;
+    $('compact').textContent = compact ? 'More' : 'Less';
+    $('compact').setAttribute('aria-expanded', !compact);
+  }
+  function sessions() {
+    const items = [button('All', () => { selected.clear(); restart(); }, !selected.size)];
+    const seen = new Set();
+    for (const id of [...selected, ...names.keys()]) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const s = names.get(id) || {name:id,host:''};
+      const b = button(s.name || id.slice(0, 8), () => {
+        if (!selected.has(id) && selected.size === 30) return;
+        if (selected.has(id)) selected.delete(id);
+        else selected.add(id);
+        restart();
+      }, selected.has(id));
+      b.title = [s.host, id].filter(Boolean).join(' · ');
+      items.push(b);
+    }
+    $('sessions').replaceChildren(...items);
+  }
+  // No markup from a transcript is inserted as HTML. Only explicit web links are active.
+  const urls = /(?:\[([^\]\n]{1,160})\]\()?(https?:\/\/[^\s<>"\x60\]]+)/gi;
+  function references(text) {
+    const out = [];
+    for (const match of text.matchAll(urls)) {
+      let url = match[2].replace(/[.,;:!?]+$/, '');
+      while (url.endsWith(')') && url.split(')').length > url.split('(').length) url = url.slice(0, -1);
+      let parsed;
+      try { parsed = new URL(url); } catch { continue; }
+      if (parsed.username || parsed.password) continue;
+      const part = parsed.pathname.split('/').filter(Boolean).pop();
+      const label = match[1] || parsed.searchParams.get('entry_id') || part || parsed.host;
+      out.push({url, label, start:match.index + match[0].length - match[2].length});
+    }
+    return out;
+  }
+  function artifacts() {
+    const found = new Map();
+    for (let i = rows.length - 1; i >= 0; --i) {
+      const row = rows[i];
+      if (fold(row)) continue;
+      for (const ref of row.refs) {
+        if (found.has(ref.url)) continue;
+        const a = link(ref.label, ref.url);
+        a.title = ref.url;
+        found.set(ref.url, a);
+      }
+    }
+    $('sources').hidden = !found.size;
+    $('links').replaceChildren(...found.values());
+  }
+  function fold(r) {
+    if (!distilled || query || r.id === focus || expanded.has(r.id)) return false;
+    if (['user','human','gap'].includes(r.role)) return false;
+    return ['system','harness'].includes(r.role) || r.phase === 'commentary' ||
+      (r.role === 'assistant' && r.phase !== 'final' && r.text.length < 380 &&
+        /^(?:I[’']ll (?:check|look|inspect|verify|trace|review|read|test|run|compare|start|update|try|search|take a look)\b|Let me (?:check|look|verify|read|try)\b)/i.test(r.text));
+  }
+  function textWithHits(el, value) {
+    const term = query.replace(/^"|"$/g, '');
+    if (!term) { el.append(value); return; }
+    const re = new RegExp(term.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&'), 'gi');
+    let pos = 0;
+    for (const m of value.matchAll(re)) {
+      el.append(value.slice(pos, m.index), node('mark', m[0]));
+      pos = m.index + m[0].length;
+    }
+    el.append(value.slice(pos));
+  }
+  function card(row) {
+    const article = node('article');
+    article.dataset.role = row.role;
+    article.id = 'turn-' + row.id;
+    const top = node('div', undefined, 'meta');
+    const toggle = node('button');
+    const name = names.get(row.session);
+    const label = name?.name || row.client;
+    const meta = node('span', [label, row.phase === 'commentary' ? 'progress' : ''].filter(Boolean).join(' · '));
+    meta.title = [name?.host, row.client, row.session].filter(Boolean).join(' · ');
+    const date = new Date(row.time * 1000);
+    const stamp = node('time', date.toLocaleString('en-GB', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}));
+    stamp.title = date.toString();
+    const permalink = link('Link', address(row.id));
+    top.append(toggle, meta, stamp, permalink);
+    if (row.href) top.append(link('Entry', row.href));
+    if (query) {
+      const context = node('button','Context');
+      context.onclick = () => {
+        history.replaceState({result:row.id}, '', location.href);
+        history.pushState({search:true}, '', address(row.id));
+        restore();
+      };
+      top.append(context);
+    }
+    const body = node('div');
+    article.append(top, body);
+    function layout() {
+      const open = expanded.has(row.id);
+      toggle.textContent = (open ? '▾ ' : '▸ ') + row.speaker;
+      toggle.setAttribute('aria-expanded', open);
+      article.classList.toggle('expanded', open);
+      body.className = open ? 'text' : 'text preview';
+      body.replaceChildren();
+      if (open) {
+        let pos = 0;
+        for (const ref of row.refs) {
+          textWithHits(body, row.text.slice(pos, ref.start));
+          body.append(link(ref.url, ref.url));
+          pos = ref.start + ref.url.length;
+        }
+        textWithHits(body, row.text.slice(pos));
+      } else {
+        const hit = query ? row.text.toLowerCase().indexOf(query.toLowerCase()) : -1;
+        const pos = Math.max(0, hit - 48);
+        textWithHits(body, (pos ? '…' : '') + row.text.slice(pos, pos + 600).replace(/\s+/g, ' '));
+      }
+    }
+    article.onclick = e => {
+      if (e.target.closest('a') || (e.target.closest('button') && e.target !== toggle) ||
+          (e.target !== toggle && !getSelection().isCollapsed)) return;
+      follow = false;
+      if (expanded.has(row.id)) expanded.delete(row.id); else expanded.add(row.id);
+      layout();
+      if (article.getBoundingClientRect().top < main.getBoundingClientRect().top)
+        article.scrollIntoView({block:'start'});
+      status();
+    };
+    layout();
+    return article;
+  }
+  function capture() {
+    const y = main.getBoundingClientRect().top;
+    const el = document.elementFromPoint(main.getBoundingClientRect().left + 18, y + 2)?.closest('article,details');
+    return el && {id:el.id, y:el.getBoundingClientRect().top - y};
+  }
+  function restorePosition(anchor) {
+    const el = anchor && $(anchor.id);
+    if (el) main.scrollTop += el.getBoundingClientRect().top - main.getBoundingClientRect().top - anchor.y;
+  }
+  function draw(anchor) {
+    const content = document.createDocumentFragment();
+    let gap;
+    for (const row of rows) {
+      if (!fold(row)) { gap = null; content.append(card(row)); continue; }
+      if (!gap) {
+        const group = node('details');
+        group.id = 'gap-' + row.id;
+        group.open = unfolded.has(group.id);
+        group.ontoggle = () => {
+          if (group.open) unfolded.add(group.id); else unfolded.delete(group.id);
+        };
+        group.append(node('summary'));
+        content.append(group);
+        gap = group;
+      }
+      gap.append(card(row));
+      const n = gap.childElementCount - 1;
+      gap.firstChild.textContent = n + ' filtered turn' + (n === 1 ? '' : 's');
+    }
+    $('turns').replaceChildren(content);
+    sessions(); artifacts(); status();
+    if (follow) tail(); else restorePosition(anchor);
+  }
+  async function load(dir = '') {
+    if (busy) return;
+    const version = epoch;
+    const poll = dir === 'poll';
+    const params = new URLSearchParams();
+    for (const s of selected) params.append('session', s);
+    if (query) params.set('q', query);
+    if (dir === 'before') params.set('before', rows[0].id);
+    else if (dir && rows.length) {
+      // Re-read a small overlap. Different sessions can deliver turns out of order.
+      const offset = poll && rows.length > 1 ? Math.min(12, rows.length - 1) : 0;
+      params.set('after', rows[rows.length - 1 - offset].id);
+    }
+    else if (focus || history.state?.result) params.set('turn', focus || history.state.result);
+    busy = true;
+    if (!poll) status();
+    try {
+      const res = await fetch(feed + '?' + params, {cache:'no-store', redirect:'error'});
+      if (!res.ok) throw Error(res.status === 400 ? 'Turn unavailable in this selection.' : 'Dialog unavailable (' + res.status + ').');
+      const data = await res.json();
+      if (version !== epoch) return;
+      $('error').hidden = true;
+      const seen = new Set(rows.map(r => r.id));
+      const incoming = data.turns.filter(r => !seen.has(r.id));
+      if (poll && !incoming.length) return;
+      const anchor = dir && capture();
+      for (const [id, s] of Object.entries(data.sessions)) names.set(id, s);
+      const batch = incoming.map(r => ({...r, refs:references(r.text)}));
+      if (dir === 'before') { rows.unshift(...batch); before = data.before; }
+      else if (dir && rows.length) {
+        if (poll) {
+          const cursor = rows.findIndex(r => r.id === params.get('after'));
+          rows.splice(cursor + 1, rows.length, ...data.turns.map(r => ({...r, refs:references(r.text)})));
+        } else rows.push(...batch);
+        after = data.after;
+        if (poll && !follow) pending += batch.length;
+      } else {
+        rows = batch; before = data.before; after = data.after;
+      }
+      if (follow && rows.length > 300) { rows = rows.slice(-240); before = true; }
+      draw(anchor);
+      if (!dir) {
+        const target = focus || history.state?.result;
+        if (target) $('turn-' + target)?.scrollIntoView({block:'start'});
+        else if (!follow) tail();
+      }
+    } catch (err) {
+      if (version !== epoch) return;
+      $('error').textContent = err.message + ' Reload to retry or sign in again.';
+      $('error').hidden = false;
+    } finally {
+      if (version === epoch) { busy = false; status(); }
+    }
+  }
+  function start() {
+    epoch++; busy = false; rows = []; pending = 0; before = after = false;
+    follow = !query && !focus;
+    expanded.clear(); unfolded.clear();
+    if (focus) expanded.add(focus);
+    $('q').value = query;
+    $('turns').replaceChildren();
+    sessions(); artifacts();
+    status(); load();
+  }
+  function restart() {
+    focus = '';
+    history.replaceState(null, '', address('',query));
+    remember(); start();
+  }
+  function restore() {
+    const p = new URLSearchParams(location.search);
+    query = p.get('q') || '';
+    focus = p.get('turn') || '';
+    if (p.has('session') || p.has('view') || query || focus) selected = new Set(p.getAll('session'));
+    if (p.has('view')) distilled = p.get('view') !== 'all';
+    start();
+  }
+  function filter(value) {
+    const anchor = capture();
+    distilled = value;
+    remember();
+    history.replaceState(history.state, '', address(focus, query));
+    draw(anchor);
+  }
+  $('all').onclick = () => filter(false);
+  $('distilled').onclick = () => filter(true);
+  $('compact').onclick = () => { const a = capture(); compact = !compact; remember(); status(); if (follow) tail(); else restorePosition(a); };
+  $('older').onclick = () => { follow = false; load('before'); };
+  $('newer').onclick = () => load('after');
+  $('live').onclick = () => { query = ''; restart(); };
+  $('resume').onclick = () => history.back();
+  $('collapse').onclick = () => { const a = capture(); expanded.clear(); unfolded.clear(); draw(a); };
+  $('search').onsubmit = e => { e.preventDefault(); query = $('q').value.trim(); restart(); };
+  $('clear').onclick = () => { query = ''; restart(); };
+  $('q').onsearch = () => { if (!$('q').value && query) { query = ''; restart(); } };
+  main.addEventListener('scroll', () => {
+    if (follow && main.scrollHeight - main.scrollTop - main.clientHeight > 24) { follow = false; status(); }
+  });
+  function poll() {
+    if (!document.hidden && !query && !focus && getSelection().isCollapsed) {
+      if (!after) load('poll');
+      else if (follow) load('after');
+    }
+  }
+  document.addEventListener('visibilitychange', poll);
+  window.addEventListener('popstate', restore);
+  try {
+    const saved = JSON.parse(localStorage.getItem(prefs) || '{}');
+    distilled = saved.distilled ?? true;
+    compact = !!saved.compact;
+    selected = new Set(saved.sessions || []);
+  } catch { /* Use defaults when browser storage is unavailable. */ }
+  restore();
+  setInterval(poll, 5000);
+})();

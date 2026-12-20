@@ -10,6 +10,26 @@ read-only session and Dialog views. All pages,
 assets, reads and writes use the installation's existing authentication boundary
 and URL prefix.
 
+## Scroll
+
+Open **Scroll** to follow recorded dialog beside a terminal. Select one or
+more sessions, or choose **All** in the Sessions row. The **Links** row
+collects web addresses from the turns on screen and elsewhere in the loaded
+history. Expand any preview to read the original text. **Distilled** folds
+progress updates and routine records. Each folded group opens in place.
+**All** in the toolbar reveals them together.
+
+Search covers the selected sessions' accessible history, including folded
+turns. **Context** opens the conversation around a match. **Back to results**
+returns to the match. **Link** opens a turn in context with the same session
+selection. **Live** returns to the latest turns. Scrolling up pauses automatic
+scrolling. The visible live page checks for new turns every five seconds.
+
+The browser remembers the session selection and display preferences locally.
+Both `/scroll` and `/api/scroll` require `dialog:read`. Session choices, search
+and turn links use the same visibility rules as Dialog. The shared browser can
+also read a host application's own authenticated feed.
+
 ## Editor
 
 The editor adapts TJAI's CodeMirror 5.65.18 controls and document rendering.

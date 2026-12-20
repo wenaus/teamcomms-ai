@@ -1,0 +1,91 @@
+"""Read-only dialog scroll. Hosts supply an authorized queryset and row format."""
+from html import escape
+from pathlib import Path
+
+from django.db.models import Q
+
+
+ROOT = Path(__file__).parent
+PAGE_SIZE = 60
+
+
+def page(*, feed, assets, home, title):
+    html = (ROOT / 'scroll.html').read_text()
+    for key, value in [('FEED', feed), ('ASSETS', assets), ('HOME', home), ('TITLE', title)]:
+        html = html.replace('__' + key + '__', escape(value, quote=True))
+    return html
+
+
+def filters(params):
+    sessions = params.getlist('session')
+    q = params.get('q', '').strip()
+    if len(q) > 240 or len(sessions) > 30 or any(len(s) > 200 for s in sessions):
+        raise ValueError('Invalid search or session selection')
+    return sessions, q
+
+
+def window(rows, params, *, timestamp=None):
+    """Page by source ID, or (turn time, ID). Never seek via an unfiltered row."""
+    cursors = [(k, params[k]) for k in ('before', 'after', 'turn') if params.get(k)]
+    if len(cursors) > 1:
+        raise ValueError('Choose a single cursor')
+    direction, cursor = cursors[0] if cursors else ('', '')
+    fields = [timestamp, 'pk'] if timestamp else ['pk']
+    desc = ['-' + f for f in fields]
+
+    def side(op, limit):
+        qs = rows
+        if cursor:
+            bound = Q(**{'pk__' + op: pivot.pk})
+            if timestamp:
+                t = getattr(pivot, timestamp)
+                bound = Q(**{timestamp + '__' + op: t}) | (Q(**{timestamp: t}) & bound)
+                # Give the range scan an explicit start even for timestamp ties.
+                qs = qs.filter(**{timestamp + '__' + op + 'e': t})
+            qs = qs.filter(bound)
+        batch = list(qs.order_by(*(desc if op == 'lt' else fields))[:limit + 1])
+        return batch[:limit], len(batch) > limit
+
+    if cursor:
+        if len(cursor) > 80:
+            raise ValueError('Invalid turn')
+        pivot = rows.filter(pk=cursor).first()
+        if pivot is None:
+            raise ValueError('Turn unavailable in this selection')
+    if direction == 'turn':
+        older, before = side('lt', PAGE_SIZE // 2)
+        newer, after = side('gt', PAGE_SIZE // 2)
+        return [*reversed(older), pivot, *newer], before, after
+    if direction == 'after':
+        newer, after = side('gt', PAGE_SIZE)
+        return newer, True, after
+    older, before = side('lt', PAGE_SIZE)
+    return list(reversed(older)), before, bool(cursor)
+
+
+def team_feed(actor, params):
+    from uuid import UUID
+    from teamcomms.dialog.operations import visible_events
+
+    actor.require('dialog:read')
+    sessions, q = filters(params)
+    base = visible_events(actor)
+    rows = base.select_related('session')
+    if sessions:
+        rows = rows.filter(session_id__in=[UUID(s) for s in sessions])
+    if q:
+        rows = rows.filter(content__icontains=q)
+    batch, before, after = window(rows, params)
+    choices = {}
+    if not params.get('after') and not params.get('before'):
+        for sid, name, host in base.order_by('-id').values_list(
+                'session_id', 'session__name', 'session__host')[:240]:
+            choices[str(sid)] = {'name': name, 'host': host}
+    turns = []
+    for row in batch:
+        sid = str(row.session_id)
+        choices[sid] = {'name': row.session.name, 'host': row.session.host}
+        turns.append(dict(id=str(row.pk), time=row.occurred_at.timestamp(), session=sid,
+                          role=row.role, phase=row.phase, speaker=row.attribution.get('name') or row.role,
+                          text=row.content, client=row.session.client))
+    return dict(turns=turns, sessions=choices, before=before, after=after)

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scroll · __TITLE__</title>
+<link rel="stylesheet" href="__ASSETS__/scroll.css">
+<script defer src="__ASSETS__/scroll.js"></script>
+</head>
+<body data-feed="__FEED__">
+<header>
+  <div class="toolbar">
+    <a href="__HOME__" class="brand">__TITLE__</a>
+    <h1>Scroll</h1>
+    <button id="distilled" title="Fold commentary and routine records">Distilled</button>
+    <button id="all" title="Show every available turn">All</button>
+    <button id="live" title="Return to the latest turns">Live</button>
+    <button id="compact" aria-expanded="true" aria-controls="bands" title="Show or hide conversations and links">Less</button>
+  </div>
+  <form id="search" role="search">
+    <input type="search" name="q" maxlength="240" id="q" placeholder="Search dialog" aria-label="Search dialog" autocomplete="off">
+    <button>Search</button><button type="button" id="clear">Clear</button>
+  </form>
+  <div id="bands">
+    <div class="band"><span>Sessions</span><div id="sessions"></div></div>
+    <div class="band" id="sources" hidden><span>Links</span><div id="links"></div></div>
+  </div>
+  <div class="status"><span id="count" role="status"></span><button id="resume" hidden>Back to results</button>
+    <button id="collapse">Collapse all</button></div>
+  <div id="error" role="alert" hidden></div>
+</header>
+<main tabindex="0" aria-label="Dialog history">
+  <button id="older" class="page" hidden>Earlier turns</button>
+  <section id="turns"></section>
+  <button id="newer" class="page" hidden>Later turns</button>
+</main>
+</body>
+</html>

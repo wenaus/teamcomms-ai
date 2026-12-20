@@ -1,0 +1,76 @@
+"""Exercise the common dialog browser on synthetic turns without a live service."""
+import os
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+from playwright.sync_api import expect, sync_playwright
+from teamcomms.ui import scroll
+
+
+def check():
+    turns = [dict(id=str(i), text=t, time=1700000100 + i*90,
+                  phase='commentary' if i == 2 else 'message',
+                  speaker='Observer' if i % 2 else 'Researcher',
+                  role='assistant' if i % 2 or i == 2 else 'human',
+                  session='analysis' if i < 5 else 'ops') for i, t in enumerate([
+        'How do the two samples compare? <script>throw 1</script>',
+        'The total event counts agree. The question is whether they cover the same range.',
+        'Checking the sample definitions.',
+        'The input momenta differ. [Sample list](https://example.org/data)\nSee also the selection notes.',
+        'Use the overlap for the comparison.\nKeep the original definition alongside the plot.',
+        'The reconstruction task completed.'])]
+
+    def respond(route):
+        url = urlsplit(route.request.url)
+        if url.path == '/scroll':
+            route.fulfill(content_type='text/html', body=scroll.page(
+                feed='/feed', assets='/assets', home='/', title='TeamComms'))
+        elif url.path.startswith('/assets/'):
+            route.fulfill(path=scroll.ROOT / 'assets' / Path(url.path).name)
+        elif url.path == '/feed':
+            args = parse_qs(url.query)
+            values = [r for r in turns if r['session'] in args.get('session', ['ops','analysis'])
+                      and args.get('q',[''])[0] in r['text'] and int(r['id']) > int(args.get('after',[-1])[0])]
+            route.fulfill(json={'turns':values, 'sessions':{s:{'name':s} for s in ['analysis','ops']},
+                                'before':False, 'after':False})
+        else:
+            route.abort()
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM'))
+        page = browser.new_page(viewport={'width': 520, 'height': 770})
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.route('**/*', respond)
+        page.goto('https://scroll.test/scroll')
+        expect(page.locator('article')).to_have_count(6)
+        expect(page.locator('details summary')).to_contain_text('1 filtered turn')
+        page.click('#all')
+        expect(page.locator('#turn-2')).to_be_visible()
+        page.click('#distilled')
+        page.click('summary')
+        expect(page.locator('#turn-2')).to_be_visible()
+        page.click('#turn-3 .text')
+        expect(page.locator('#turn-3 .text a')).to_have_attribute('href','https://example.org/data')
+        expect(page.locator('#links a')).to_have_text('Sample list')
+        page.get_by_role('button', name='analysis', exact=True).click()
+        expect(page.locator('article')).to_have_count(5)
+        page.fill('#q', 'momenta')
+        page.press('#q','Enter')
+        expect(page.locator('article')).to_have_count(1)
+        page.get_by_text('Context', exact=True).click()
+        expect(page.locator('#turn-3.expanded')).to_be_visible()
+        page.click('#resume')
+        expect(page.locator('article')).to_have_count(1)
+        page.click('#live')
+        expect(page.locator('article')).to_have_count(5)
+        turns.append(dict(turns[0],id='6',text='More data'))
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(page.locator('#turn-6')).to_be_visible()
+        assert not errors, errors
+        assert page.evaluate('document.body.scrollWidth <= innerWidth')
+        browser.close()
+    print('PASS scroll filters, expansion, links, search, context, back, live updates')
+
+
+if __name__ == '__main__':
+    check()

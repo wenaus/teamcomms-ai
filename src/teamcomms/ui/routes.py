@@ -18,6 +18,7 @@ from teamcomms.entries.schemas import ReadEntry
 from teamcomms.service.access import AccessError, current_principal
 from teamcomms.service.dispatch import invoke
 from .rendering import render_body
+from . import scroll
 
 ROOT = Path(__file__).parent
 SECURITY_HEADERS = {
@@ -61,6 +62,24 @@ def routes(browser_csrf_url=None):
         html = html.replace('__NOTIFY_GUIDE__', guide)
         html = html.replace('__PREFIX__', escape(prefix, quote=True))
         return HTMLResponse(html, headers=SECURITY_HEADERS)
+
+    async def dialog_scroll(request):
+        try:
+            current_principal.get().require("dialog:read")
+            prefix = request.scope.get("root_path", "").rstrip("/")
+            return HTMLResponse(scroll.page(feed=prefix + "/api/scroll", assets=prefix + "/assets",
+                                           home=prefix + "/dialog", title="TeamComms"), headers=SECURITY_HEADERS)
+        except AccessError as error:
+            return JSONResponse({"error": str(error)}, status_code=error.status)
+
+    async def scroll_feed(request):
+        try:
+            result = await invoke(scroll.team_feed, request.query_params)
+            return JSONResponse(result, headers=SECURITY_HEADERS)
+        except ValueError:
+            return JSONResponse({"error": "Invalid selection or turn unavailable"}, status_code=400)
+        except AccessError as error:
+            return JSONResponse({"error": str(error)}, status_code=error.status)
 
     async def sharing_page(request):
         try:
@@ -111,6 +130,7 @@ def routes(browser_csrf_url=None):
 
     return [Route('/', page), Route('/entries', page), Route('/entries/{entry_id:uuid}', page), Route('/pouch', page),
             Route('/capcom', page), Route('/capcom/{topic_id:uuid}', page), Route('/inflight', page), Route('/inflight/{entry_id:uuid}', page), Route('/sessions', page), Route('/dialog', page),
+            Route('/scroll', dialog_scroll), Route('/api/scroll', scroll_feed),
             Route('/dialog/sharing/{session_id:uuid}', sharing_page),
             Route('/api/entries/render', render, methods=['POST']),
             Route('/api/entries/compare', compare, methods=['POST']),

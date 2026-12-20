@@ -1,0 +1,58 @@
+:root {
+  color-scheme: dark;
+  font: 13px/1.45 'SF Mono', Monaco, Menlo, Consolas, monospace;
+  background: #181a1d; color: #e2e5e8;
+  --line: #383c42; --muted: #abb3bc; --link: #94c8fa; --mint: #8ed7b6;
+}
+* { box-sizing: border-box }
+body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column }
+[hidden] { display: none !important }
+a { color: var(--link); text-decoration: none }
+a:hover { text-decoration: underline }
+header { padding: 8px 12px 5px; border-bottom: 1px solid #535a62; background: #202328; max-height: 52vh; overflow: auto }
+.toolbar, form, .status, .band, .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+h1 { font-size: 15px; margin: 0 auto 0 1px }
+button, input, #links a { font: inherit; background: #292d32; border: 1px solid #454c55; color: inherit;
+  border-radius: 4px; padding: 3px 8px; min-height: 26px }
+button, summary { cursor: pointer }
+button:hover, #links a:hover { border-color: var(--link); background: #343c46 }
+button[aria-pressed=true] { color: #bcddff; border-color: #699aca; background: #253c51 }
+#live { color: #ffd393 }
+#live[aria-pressed=true] { background: #1d382f; color: var(--mint); border-color: #437961 }
+#live:before { content: "● "; font-size: 10px }
+form { flex-wrap: nowrap; margin-top: 7px }
+input { flex: 1; min-width: 60px; background: #15171a; padding: 5px 9px }
+.band { margin-top: 6px; font-size: 12px; align-items: baseline; flex-wrap: nowrap }
+.band > span { color: var(--muted); min-width: 8ch }
+.band > div { display: flex; gap: 4px; flex-wrap: wrap; max-height: 86px; overflow: auto }
+#links a { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--link) }
+.status { margin-top: 5px; font-size: 11px; color: var(--muted) }
+.status button { border: none; background: none; color: var(--link); min-height: 20px; padding: 0 2px }
+#count { margin-right: auto }
+#error { color: #ffb19a; padding: 5px }
+main { flex: 1; overflow: auto; overflow-anchor: none; overscroll-behavior: contain }
+article { padding: 7px 12px 8px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; cursor: pointer }
+article:hover { background: #22262b }
+article[data-role=human], article[data-role=user] { border-left-color: #62ad90; background: #1b2424 }
+article.expanded { background: #202831; border-left-color: var(--link) }
+.meta { color: var(--muted); font-size: 11.5px; gap: 5px 10px; margin-bottom: 2px }
+.meta button { font-size: 12px; font-weight: 600; padding: 0; border: none; color: var(--link); background: transparent; min-height: auto }
+[data-role=human] .meta button, [data-role=user] .meta button { color: var(--mint) }
+.meta time { margin-left: auto }
+.meta a { font-size: 11px }
+.text { white-space: pre-wrap; overflow-wrap: anywhere }
+.preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.expanded .text { margin: 6px 0; line-height: 1.6 }
+details > summary, .page { display: block; text-align: center; width: 100%; color: var(--muted); padding: 5px; font-size: 12px }
+details > summary { border-bottom: 1px solid var(--line); background: #1b1e22 }
+details > summary:before { content: '▸ ' }
+details[open] > summary:before { content: '▾ ' }
+details > summary:hover { color: var(--link) }
+mark { color: #ffdb92; background: #55412d }
+:focus-visible { outline: 2px solid var(--link); outline-offset: -2px }
+@media (max-width: 480px) {
+  header { padding: 6px 8px 4px } .toolbar { gap: 4px }
+  .toolbar button, form button { font-size: 12px; padding: 2px 5px }
+  .band > span { min-width: auto } .brand { display: none }
+  article { padding: 6px 8px }
+}

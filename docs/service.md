@@ -5,7 +5,7 @@ operations for team membership, participant discovery, and credential management
 The [Entries interface](entries.md) adds versioned content and search.
 [Comms](comms.md) adds directory resources, sessions, routing, and message delivery.
 [Dialog](dialog.md) adds attributed recording, history retrieval, and session context.
-It uses Django 5.2 for ORM operations and migrations, Starlette for the ASGI
+It supports Django 5.2 through 6.1 for ORM operations and migrations, Starlette for the ASGI
 application, and FastMCP from the official MCP Python SDK 1.x. Component storage
 and message delivery follow the [design](design.md).
 

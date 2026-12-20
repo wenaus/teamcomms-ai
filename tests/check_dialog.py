@@ -182,6 +182,15 @@ def exercise(root):
         raise AssertionError("Database allowed evidence mutation")
     with TestClient(create_app()) as http:
         http.headers["Authorization"] = "Bearer " + token
+        assert http.get("/scroll").status_code == 200
+        assert len(http.get("/api/scroll").json()["turns"]) == 3
+        hit = http.get("/api/scroll", params={"q": "canonical peer"}).json()["turns"]
+        assert len(hit) == 1 and hit[0]["text"] == "Canonical peer content"
+        assert len(http.get("/api/scroll", params={"turn": hit[0]["id"]}).json()["turns"]) == 3
+        assert len(http.get("/api/scroll", params={"after": hit[0]["id"]}).json()["turns"]) == 1
+        from teamcomms.ui.scroll import team_feed
+        from starlette.datastructures import QueryParams
+        assert len(team_feed(unrelated, QueryParams())["turns"]) == 2
         assert http.get("/api/dialog", params={"host": "test"}).status_code == 200
         assert http.post("/api/dialog/events", json=request.model_dump(mode="json")).status_code == 200
         assert http.post("/api/dialog/bootstrap", json={"max_chars": 999}).status_code == 400

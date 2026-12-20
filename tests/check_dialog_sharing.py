@@ -95,7 +95,7 @@ async def detach_check(root):
     from unittest.mock import patch
     from teamcomms.connectors import cli
     session, native, participant = map(str, (uuid4(), uuid4(), uuid4()))
-    config = SimpleNamespace(host="synthetic", state_dir=root / "detached",
+    config = SimpleNamespace(host="synthetic", state_dir=root / "detached", dialog_recording=True,
                              url="http://localhost", token_file=root / "unused-token")
     args = SimpleNamespace(session_id=session, native_id=native, client="codex",
         transcript=str(root / "selected.jsonl"), config=str(root / "synthetic-connector.json"),
