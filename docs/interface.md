@@ -24,6 +24,9 @@ It joins
 consecutive messages from the same human in one session into a paragraph
 when each gap is at most five minutes. Click the filtered count to see the
 intervening turns in order. Turn **Distilled** off for individual turns.
+**Expand all** opens the visible turns and keeps incoming turns expanded.
+**Collapse all** restores previews. The URL preserves the setting and
+individual exceptions.
 
 **Selected links** shows references from loaded turns that a reader or
 author singled out. The author can supply a Markdown title, for example

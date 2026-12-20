@@ -61,13 +61,25 @@ def check():
         expect(page.locator('#count')).to_have_text('6 turns')
         for width in (1280, 420, 520):
             page.set_viewport_size({'width':width, 'height':770})
-            selectors = ['h1', '#q', '#count', '#collapse']
+            selectors = ['h1', '#back', '#forward', '#q', '#count', '#collapse']
             if width == 1280:
                 selectors.append('#live')
             boxes = [page.locator(s).bounding_box() for s in selectors]
             centers = [b['y'] + b['height']/2 for b in boxes]
             assert max(centers) - min(centers) < 2, boxes
-            assert boxes[1]['width'] < 240 and boxes[3]['x'] + boxes[3]['width'] <= width, boxes
+            assert all(a['x'] < b['x'] for a,b in zip(boxes, boxes[1:])), boxes
+            assert boxes[3]['width'] < 240 and boxes[5]['x'] + boxes[5]['width'] <= width, boxes
+        page.click('#collapse')
+        expect(page.locator('#collapse')).to_have_text('Collapse all')
+        expect(page.locator('article.expanded')).to_have_count(6)
+        assert 'open=all' in page.url
+        page.click('#turn-0 .text')
+        page.reload()
+        expect(page.locator('article.expanded')).to_have_count(5)
+        expect(page.locator('#turn-0 .preview')).to_be_visible()
+        page.click('#collapse')
+        expect(page.locator('#collapse')).to_have_text('Expand all')
+        expect(page.locator('article.expanded')).to_have_count(0)
         expect(page.locator('#sessions button').nth(1)).to_contain_text('ops')
         expect(page.locator('#sessions time').first).to_contain_text('ago')
         page.click('#turn-3 .copy_link')

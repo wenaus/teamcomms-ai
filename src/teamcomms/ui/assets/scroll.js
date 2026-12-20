@@ -6,7 +6,9 @@
   history.scrollRestoration = 'manual';
   let step = history.state?.scrollStep || 0, lastStep = step, saveTimer;
   let reading = null;
-  let rows = [], selected = new Set(), names = new Map(), expanded = new Set(), unfolded = new Set();
+  let rows = [], selected = new Set(), names = new Map(), unfolded = new Set();
+  let expandAll = false, exceptions = new Set();
+  const canCollapse = () => expandAll || exceptions.size > 0 || unfolded.size > 0;
   let before = false, after = false, follow = false, busy = false, epoch = 0, pending = 0;
   let distilled = true, compact = false, query = '', focus = '';
   const node = (tag, text, cls) => {
@@ -41,6 +43,7 @@
     if (turn) p.set('turn', turn);
     if (!distilled) p.set('view', 'all');
     if (compact) p.set('compact', '1');
+    if (expandAll) p.set('open', 'all');
     if (save) {
       const a = !follow && capture();
       if (a) {
@@ -48,7 +51,8 @@
         const offset = Math.round(main.getBoundingClientRect().top - a.y);
         if (offset) p.set('offset', offset);
       }
-      if (expanded.size || turn) p.set('open', [...expanded].join(','));
+      if (exceptions.size || (turn && !expandAll))
+        p.set(expandAll ? 'closed' : 'open', [...exceptions].join(','));
       if (unfolded.size) p.set('groups', [...unfolded].join(','));
     }
     return location.pathname + (p.size ? '?' + p : '');
@@ -79,6 +83,8 @@
     $('back').disabled = step === 0;
     $('forward').disabled = step >= lastStep;
     $('distilled').setAttribute('aria-pressed', distilled);
+    $('collapse').textContent = canCollapse() ? 'Collapse all' : 'Expand all';
+    $('collapse').setAttribute('aria-expanded', canCollapse());
     $('bands').hidden = compact;
     $('compact').textContent = compact ? 'More' : 'Less';
     $('compact').setAttribute('aria-expanded', !compact);
@@ -313,7 +319,7 @@
     const body = node('div');
     article.append(top, body);
     function layout() {
-      const open = parts.some(part => expanded.has(part.id));
+      const open = expandAll !== parts.some(part => exceptions.has(part.id));
       toggle.textContent = (open ? '▾ ' : '▸ ') + row.speaker;
       toggle.setAttribute('aria-expanded', open);
       article.classList.toggle('expanded', open);
@@ -334,9 +340,9 @@
     article.onclick = e => {
       if (e.target.closest('a') || (e.target.closest('button') && e.target !== toggle) ||
           (e.target !== toggle && !getSelection().isCollapsed)) return;
-      if (parts.some(part => expanded.has(part.id))) {
-        for (const part of parts) expanded.delete(part.id);
-      } else expanded.add(row.id);
+      if (parts.some(part => exceptions.has(part.id))) {
+        for (const part of parts) exceptions.delete(part.id);
+      } else exceptions.add(row.id);
       layout();
       if (article.getBoundingClientRect().top < main.getBoundingClientRect().top)
         article.scrollIntoView({block:'start'});
@@ -502,7 +508,9 @@
     selected = new Set(p.getAll('session'));
     distilled = p.get('view') !== 'all';
     compact = p.get('compact') === '1';
-    expanded = new Set((p.get('open') ?? focus).split(',').filter(Boolean));
+    expandAll = p.get('open') === 'all';
+    const overrides = expandAll ? p.get('closed') : (p.get('open') ?? focus);
+    exceptions = new Set((overrides || '').split(',').filter(Boolean));
     unfolded = new Set((p.get('groups') || '').split(',').filter(Boolean));
     reading = p.get('at') ? {turn:p.get('at').replace(/^gap-/, ''), offset:Number(p.get('offset')) || 0} : null;
     epoch++; busy = false; rows = []; pending = 0; before = after = false;
@@ -531,7 +539,14 @@
   $('newer').onclick = () => load('after');
   $('live').onclick = () => navigate(address());
   $('resume').onclick = () => history.back();
-  $('collapse').onclick = () => { const a = capture(); expanded.clear(); unfolded.clear(); draw(a); remember(); };
+  $('collapse').onclick = () => {
+    const a = capture();
+    expandAll = !canCollapse();
+    exceptions.clear();
+    unfolded.clear();
+    draw(a);
+    remember();
+  };
   $('search').onsubmit = e => { e.preventDefault(); navigate(address('', $('q').value.trim())); };
   $('clear').onclick = () => { $('q').value = ''; navigate(address()); };
   $('q').onsearch = () => { if (!$('q').value && query) navigate(address()); };
