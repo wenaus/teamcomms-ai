@@ -284,9 +284,36 @@
       if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
       if (selected.has(id)) active.push(id);
     }
-    const add = $('new-note');
-    add.hidden = active.length === 0;
-    add.onclick = () => active.length === 1 ? compose(active[0]) : boardMenu(add);
+    const bar = $('board-summary');
+    bar.hidden = !active.length;
+    bar.replaceChildren();
+    for (const id of active) {
+      const s = names.get(id);
+      const section = node('section');
+      const title = node('a', s.name);
+      title.title = 'Open the full board';
+      title.href = boardPath(id);
+      title.onclick = e => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        navigate(boardPath(id));
+      };
+      const add = node('button', 'New item', 'new-note');
+      add.onclick = () => compose(id);
+      section.append(title, add);
+      if (s.count != null) section.append(node('span', s.count + (s.count === 1 ? ' entry' : ' entries')));
+      if (s.lastEntry) {
+        const last = node('span', 'Latest entry ');
+        last.append(ageLabel(s.lastEntry, 'time'));
+        section.append(last);
+      }
+      bar.append(section);
+    }
+  }
+  function boardPath(id, turn) {
+    const params = new URLSearchParams({session:id});
+    if (turn) params.set('turn', turn);
+    return location.pathname + '?' + params;
   }
   let boardTimer;
   function boardResult(message, ...actions) {
@@ -353,6 +380,25 @@
       };
       menu.append(item);
     }
+    if (source?.canDelete) {
+      const remove = node('button', 'Delete', 'delete-note');
+      remove.onclick = async () => {
+        closeBoardMenu();
+        const name = names.get(source.session).name;
+        if (!confirm('Delete this item from ' + name + '? The source stays intact.')) return;
+        try {
+          await saveNote({action:'delete', confirmed:true, id:source.id, revision:source.revision});
+          const next = address('', query);
+          if (next === location.pathname + location.search) restore();
+          else navigate(next);
+          boardResult('Deleted from ' + name);
+        } catch (e) {
+          $('error').textContent = e.message;
+          $('error').hidden = false;
+        }
+      };
+      menu.append(remove);
+    }
     const rect = button.getBoundingClientRect();
     menu.showPopover();
     menu.style.left = Math.max(4, Math.min(rect.left, innerWidth - menu.offsetWidth - 6)) + 'px';
@@ -391,15 +437,11 @@
       save.disabled = true;
       try {
         if (manual) {
-          const copy = async () => {
-            if (!source) return value;
-            const {reference} = await saveNote({teamDraft:true, origin:source.id, parts:parts.map(p => p.id), text:value});
-            return value + '\n\n<!-- scroll-ref:' + reference + ' -->';
-          };
-          const copied = navigator.clipboard.write([new ClipboardItem({'text/plain':
-            copy().then(text => new Blob([text], {type:'text/plain'}))})]);
+          const reference = crypto.randomUUID();
+          const copy = source ? value + '\n\n<!-- scroll-ref:' + reference + ' -->' : value;
+          await navigator.clipboard.writeText(copy);
           window.open(boards.dataset.team, '_blank', 'noopener,noreferrer');
-          await copied;
+          if (source) await saveNote({teamDraft:true, reference, origin:source.id, parts:parts.map(p => p.id)});
           boardResult('Copied. Add the tag scroll-board in Entries.');
         } else if (shared) {
           const url = new URL(boards.dataset.team);
@@ -624,9 +666,9 @@
     stamp.append(' (', ageLabel(row.time), ')');
     stamp.title = date.toString();
     top.append(toggle);
-    if (boards && destinations().some(([id]) => id !== row.session)) {
+    if (boards && (row.canDelete || destinations().some(([id]) => id !== row.session))) {
       const menu = node('button', '☰', 'board-action');
-      menu.title = 'Add to board';
+      menu.title = row.role === 'note' ? 'Board actions' : 'Add to board';
       menu.setAttribute('aria-label', menu.title);
       menu.setAttribute('aria-controls', 'board-menu');
       menu.setAttribute('aria-expanded', 'false');
@@ -666,7 +708,12 @@
         original.onclick = () => navigate(address(row.origin, '', row.originBoard ? [row.originBoard] : [], false, {pins:new Set()}));
         top.append(original);
     }
-    if (source.href) {
+    const isBoard = name?.kind === 'board';
+    if (isBoard) {
+      const shared = row.session === '_tcboard';
+      top.append(copyButton('copy_link', shared ? 'Copy team board item link' : 'Copy private board item link',
+        () => new URL(shared ? source.boardUrl || source.href : boardPath(row.session, row.id), location.href).href));
+    } else if (source.href) {
       top.append(copyButton('copy_link', 'Copy the entry URL for the ' + which,
         () => new URL(source.href, location.href).href));
     }
@@ -678,16 +725,15 @@
       return heading.filter(Boolean).join(' · ') + '\n\n' + fullText();
     });
     function scrollpoint() {
-      if (name?.kind === 'board' && !selected.has(row.session))
-        return address(row.id, '', [row.session], false, {pins:new Set()});
+      if (isBoard) return boardPath(row.session, row.id);
       if (!query || (!searchAny && selected.size) || !source.session) return address(source.id);
       const home = new URLSearchParams();
       for (const s of selected) home.append(pinned.has(s) ? 'pin' : 'session', s);
       return address(source.id, '', [source.session], false, {from:home.toString() || 'all', pins:new Set()});
     }
-    top.append(copyButton('copy_scrollpoint', 'Copy a link to this point in Scroll with surrounding dialog',
+    if (!isBoard) top.append(copyButton('copy_scrollpoint', 'Copy a link to this point in Scroll with surrounding dialog',
       () => new URL(scrollpoint(), location.href).href));
-    if (source.href) {
+    if (source.href && row.session !== '_myboard') {
       const entry = link(row.session === '_tcboard' ? 'Edit in TC ↗' : 'Entry ↗', source.href);
       entry.title = 'Open the entry for the ' + which + ' in a new tab';
       top.append(entry);
@@ -878,8 +924,8 @@
       for (const [id, s] of Object.entries(data.sessions)) {
         if ((!dir || poll) && (!selected.size || selected.has(id))) latest = Math.max(latest, s.latest || 0);
         const previous = names.get(id);
-        if (previous && previous.latest > s.latest) continue;
-        if (!previous || previous.latest !== s.latest || previous.name !== s.name || previous.kind !== s.kind || previous.unread !== s.unread ||
+        if (previous && previous.latest > s.latest && s.kind !== 'board') continue;
+        if (!previous || previous.latest !== s.latest || previous.count !== s.count || previous.lastEntry !== s.lastEntry || previous.name !== s.name || previous.kind !== s.kind || previous.unread !== s.unread ||
             JSON.stringify(previous.people) !== JSON.stringify(s.people)) changed = true;
         names.set(id, s);
       }

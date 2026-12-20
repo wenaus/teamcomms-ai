@@ -31,7 +31,11 @@ def check():
         elif url.path == '/board':
             body = route.request.post_data_json
             assert route.request.headers['x-csrftoken'] == 'test'
-            board.append(dict(id='note', time=turns[-1]['time']+1, session='_myboard', role='note',
+            if body.get('action') == 'delete':
+                assert body['confirmed'] and body['id'] == 'note' and body['revision'] == 1
+                board.clear()
+                return route.fulfill(json={'deleted': True})
+            board.append(dict(id='note', canDelete=True, revision=1, href='/entry/note/', time=turns[-1]['time']+1, session='_myboard', role='note',
                               speaker='Me', text=body['text'], origin=body.get('origin')))
             route.fulfill(json={'id':'note'})
         elif url.path.startswith('/assets/'):
@@ -52,7 +56,7 @@ def check():
             sessions = {s:{'name':s, 'latest':max(t['time'] for t in turns if t['session'] == s)}
                         for s in ['analysis','ops']}
             sessions['ops']['kind'] = 'agent'
-            sessions['_myboard'] = dict(name='My board', kind='board', latest=0)
+            sessions['_myboard'] = dict(name='My board', kind='board', latest=0, count=len(board), lastEntry=board[0]['time'] if board else 0)
             sessions['_tcboard'] = dict(name='TC board', kind='board', latest=0)
             if turns[-1]['session'] == '_teamcomms':
                 sessions['_teamcomms'] = dict(name='TeamComms', kind='teamcomms', latest=turns[-1]['time'],
@@ -428,9 +432,25 @@ def check():
         page.locator('#turn-tc .board-link').click()
         expect(page.locator('#turn-note')).to_contain_text('Calibration news')
         assert 'session=_myboard' in page.url and board[0]['origin'] == 'tc'
-        page.click('#new-note')
+        expect(page.locator('#board-summary')).to_contain_text('1 entry')
+        expect(page.locator('#board-summary a')).to_have_attribute('href','/scroll?session=_myboard')
+        expect(page.locator('#turn-note .copy_scrollpoint')).to_have_count(0)
+        page.click('#turn-note .copy_link')
+        url = page.evaluate('navigator.clipboard.readText()')
+        assert url == 'https://scroll.test/scroll?session=_myboard&turn=note', url
+        page.goto(url)
+        expect(page.locator('#turn-note')).to_contain_text('Calibration news')
+        page.click('.new-note')
         expect(page.locator('#board-text')).to_have_value('')
         page.click('#board-cancel')
+        for accept in [False, True]:
+            page.click('#turn-note .board-action')
+            page.once('dialog', lambda d: d.accept() if accept else d.dismiss())
+            page.click('#board-menu .delete-note')
+            if not accept:
+                assert board
+        expect(page.locator('#board-summary')).to_contain_text('0 entries')
+        expect(page.locator('#turn-note')).to_have_count(0)
         assert not errors, errors
         assert page.evaluate('document.body.scrollWidth <= innerWidth')
         browser.close()
