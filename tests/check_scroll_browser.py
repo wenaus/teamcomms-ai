@@ -115,6 +115,21 @@ def check():
         expect(page.locator('#turn-180')).to_be_attached()
         expect(page.locator('article')).to_have_count(181)
         expect(page.locator('#turn-90.expanded')).to_be_attached()
+        main = page.locator('main')
+        distance = 'el => el.scrollHeight - el.clientHeight - el.scrollTop'
+        main.evaluate('el => el.scrollTop = el.scrollHeight - el.clientHeight - 12')
+        pos = main.evaluate('el => el.scrollTop')
+        turns.append(dict(turns[-1], id='181', time=turns[-1]['time']+1))
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(page.locator('#turn-181')).to_be_attached()
+        assert abs(main.evaluate('el => el.scrollTop') - pos) < 2
+        assert main.evaluate(distance) > 12
+        main.evaluate('el => el.scrollTop = el.scrollHeight')
+        expect(page.locator('#live')).to_have_attribute('aria-pressed', 'true')
+        turns.append(dict(turns[-1], id='182', time=turns[-1]['time']+1))
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(page.locator('#turn-182')).to_be_attached()
+        assert main.evaluate(distance) <= 1
         assert not errors, errors
         assert page.evaluate('document.body.scrollWidth <= innerWidth')
         browser.close()

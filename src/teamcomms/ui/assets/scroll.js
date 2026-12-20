@@ -27,6 +27,11 @@
     return b;
   };
   const tail = () => { main.scrollTop = main.scrollHeight; };
+  function syncFollow() {
+    // scrollTop can be fractional, while the two heights are integers.
+    follow = !query && !after && main.scrollHeight - main.clientHeight - main.scrollTop <= 1;
+    if (follow) pending = 0;
+  }
   function remember() {
     try { localStorage.setItem(prefs, JSON.stringify({distilled, compact, sessions: [...selected]})); }
     catch { /* The URL still carries the selection in private browsing. */ }
@@ -248,11 +253,11 @@
     article.onclick = e => {
       if (e.target.closest('a') || (e.target.closest('button') && e.target !== toggle) ||
           (e.target !== toggle && !getSelection().isCollapsed)) return;
-      follow = false;
       if (expanded.has(row.id)) expanded.delete(row.id); else expanded.add(row.id);
       layout();
       if (article.getBoundingClientRect().top < main.getBoundingClientRect().top)
         article.scrollIntoView({block:'start'});
+      syncFollow();
       status();
     };
     layout();
@@ -322,6 +327,8 @@
       if (!res.ok) throw Error(res.status === 400 ? 'Turn unavailable in this selection.' : 'Dialog unavailable (' + res.status + ').');
       const data = await res.json();
       if (version !== epoch) return;
+      // The reader can move in either direction while a refresh is in flight.
+      if (poll) syncFollow();
       $('error').hidden = true;
       const seen = new Map(rows.map(r => [r.id, r]));
       const incoming = data.turns.filter(r => !seen.has(r.id));
@@ -333,7 +340,10 @@
         names.set(id, s);
       }
       if (poll && !incoming.length) {
-        if (changed) sessions();
+        if (changed) {
+          sessions();
+          if (follow) tail();
+        }
         return;
       }
       const anchor = dir && capture();
@@ -357,6 +367,7 @@
         if (target) $('turn-' + target)?.scrollIntoView({block:'start'});
         else if (!follow) tail();
       }
+      syncFollow();
     } catch (err) {
       if (version !== epoch) return;
       $('error').textContent = err.message + ' Reload to retry or sign in again.';
@@ -414,14 +425,13 @@
   $('clear').onclick = () => { query = ''; restart(); };
   $('q').onsearch = () => { if (!$('q').value && query) { query = ''; restart(); } };
   main.addEventListener('scroll', () => {
-    if (follow && main.scrollHeight - main.scrollTop - main.clientHeight > 24) { follow = false; status(); }
+    const previous = follow;
+    syncFollow();
+    if (follow !== previous) status();
     loadNearEdge();
   });
   function poll() {
-    if (!document.hidden && !query && !focus && getSelection().isCollapsed) {
-      if (!after) load('poll');
-      else if (follow) load('after');
-    }
+    if (!document.hidden && !query && !after && getSelection().isCollapsed) load('poll');
   }
   document.addEventListener('visibilitychange', poll);
   window.addEventListener('popstate', restore);

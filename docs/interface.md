@@ -29,7 +29,8 @@ Search covers the selected sessions' accessible history, including folded
 turns. **Context** opens the conversation around a match. **Back to results**
 returns to the match. **Copy link** copies a URL to the turn with the same session
 selection. Scroll toward either end to load more turns. Scrolling up pauses
-automatic scrolling. **Live** returns to the latest turns. The visible live
+automatic scrolling. Returning to the bottom of the list resumes it.
+**Live** returns to the latest turns. The visible live
 page checks for new turns every five seconds.
 
 The browser remembers the session selection and display preferences locally.
