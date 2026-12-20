@@ -144,11 +144,14 @@
       a.href = url.href;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
+      // A reader can select an existing destination by URL. An author can
+      // supply a descriptive title directly in the Markdown link.
+      const selectedTitle = row.scroll_links?.[href] || row.scroll_links?.[url.href] || a.title;
       a.title = url.href;
       const title = a.textContent.trim();
       const part = url.pathname.split('/').filter(Boolean).pop();
       const label = title && title !== href ? title : url.searchParams.get('entry_id') || part || url.host;
-      refs.push({url:url.href, label});
+      refs.push({url:url.href, label, selectedTitle});
     }
     if (query) {
       const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
@@ -196,14 +199,15 @@
       const row = rows[i];
       if (fold(row)) continue;
       for (const ref of row.refs) {
-        if (found.has(ref.url)) continue;
-        const a = link(ref.label, ref.url);
+        if (found.has(ref.url) || (distilled && !ref.selectedTitle)) continue;
+        const a = link(ref.selectedTitle || ref.label, ref.url);
         a.title = [row.speaker, names.get(row.session)?.name, new Date(row.time * 1000).toLocaleString()]
           .filter(Boolean).join(' · ') + '\n' + ref.url;
         found.set(ref.url, a);
       }
     }
     $('sources').hidden = !found.size;
+    $('links-label').textContent = distilled ? 'Selected links' : 'All links';
     $('links').replaceChildren(...found.values());
   }
   function routineUpdate(r) {
@@ -293,7 +297,7 @@
         () => new URL(source.href, location.href).href));
     }
     top.append(copyButton('copy_text', 'Copy full text including Markdown',
-      () => parts.map(part => part.text).join(' ')));
+      () => parts.map(part => part.text).join(' · ')));
     top.append(copyButton('copy_scrollpoint', 'Copy a link to this point in Scroll with surrounding dialog',
       () => new URL(address(source.id), location.href).href));
     if (source.href) {
@@ -318,7 +322,7 @@
       for (const part of parts) {
         const fragment = part.content.cloneNode(true);
         if (part !== row) {
-          content.append(' ');
+          content.append(' · ');
           if (fragment.firstElementChild) fragment.firstElementChild.id = 'turn-' + part.id;
         }
         content.append(fragment);

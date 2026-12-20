@@ -25,9 +25,12 @@ consecutive messages from the same human in one session into a paragraph
 when each gap is at most five minutes. Click the filtered count to see the
 intervening turns in order. Turn **Distilled** off for individual turns.
 
-**Links in dialog** collects web addresses automatically from loaded turns
-outside the filtered groups. Each address appears once, in order of its
-latest mention. Hover over a link to see the speaker, session, time and URL.
+**Selected links** shows references from loaded turns that a reader or
+author singled out. The author can supply a Markdown title, for example
+`[Results](https://example.org/results "Tracking efficiency by momentum")`.
+The host can supply a turn's `scroll_links` map of URLs to descriptive labels.
+Only links present in the rendered turn qualify. Turn **Distilled** off
+for **All links**. Hover over a link for its speaker, session, time and URL.
 
 Search covers the selected sessions' accessible history, including folded
 turns. **Context** opens the conversation around a match. **Back to results**

@@ -18,7 +18,8 @@ def check():
         'Checking the sample definitions.',
         'The **input momenta** differ. [Sample list](https://example.org/data)\nSee also the `**selection**` notes.',
         'Use the overlap for the comparison.\nKeep the original definition alongside the plot.',
-        'The reconstruction task completed.'])]
+        'The reconstruction task completed. [Scroll](https://scroll.test/scroll)'])]
+    turns[3]['scroll_links'] = {'https://example.org/data': 'Sample momenta'}
 
     def respond(route):
         url = urlsplit(route.request.url)
@@ -73,6 +74,7 @@ def check():
         expect(page.locator('#turn-2')).to_be_hidden()
         page.click('#distilled')
         expect(page.locator('#distilled')).to_have_attribute('aria-pressed','false')
+        expect(page.locator('#links a')).to_have_count(2)
         expect(page.locator('#turn-2')).to_be_visible()
         page.click('#distilled')
         expect(page.locator('#distilled')).to_have_attribute('aria-pressed','true')
@@ -91,7 +93,7 @@ def check():
         expect(page.locator('#turn-3.expanded .text code')).to_have_text('**selection**')
         expect(page.locator('#turn-3.expanded .text a')).to_have_text('Sample list')
         expect(page.locator('#turn-3 .text a')).to_have_attribute('href','https://example.org/data')
-        expect(page.locator('#links a')).to_have_text('Sample list')
+        expect(page.locator('#links a')).to_have_text('Sample momenta')
         assert 'Observer · analysis' in page.locator('#links a').get_attribute('title')
         page.locator('#sessions button').filter(has_text='analysis').click()
         expect(page.locator('article')).to_have_count(5)
@@ -110,7 +112,7 @@ def check():
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         expect(page.locator('#turn-6')).to_be_visible()
         expect(page.locator('#turn-4 .meta')).to_contain_text('2 turns')
-        expect(page.locator('#turn-4 .text')).to_contain_text('alongside the plot. More data')
+        expect(page.locator('#turn-4 .text')).to_contain_text('alongside the plot. · More data')
         expect(page.locator('#sessions button').nth(1)).to_contain_text('analysis')
         turns.extend(dict(turns[1], id=str(i), time=turns[-1]['time']+1) for i in range(7,181))
         page.goto('https://scroll.test/scroll?turn=90')
@@ -172,11 +174,11 @@ def check():
             dict(turns[0], id='187', time=2000000304, text='Later.'),
         ])
         page.goto('https://scroll.test/scroll?session=analysis')
-        expect(page.locator('#turn-183 .text')).to_have_text('First. Second.')
+        expect(page.locator('#turn-183 .text')).to_have_text('First. · Second.')
         expect(page.locator('#turn-183 .filtered')).to_have_text('▸ 2 filtered turns')
         expect(page.locator('article#turn-187')).to_be_attached()
         page.click('#turn-183 .copy_text')
-        assert page.evaluate('navigator.clipboard.readText()') == 'First. Second.'
+        assert page.evaluate('navigator.clipboard.readText()') == 'First. · Second.'
         page.click('#turn-183 .filtered')
         expect(page.locator('article#turn-185')).to_be_visible()
         page.click('#turn-183 .filtered')
