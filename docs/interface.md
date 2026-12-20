@@ -235,3 +235,24 @@ human instructions bypass routine policy after routing admission. New AI
 notifications require the separate **Notify LLM** selection, regardless of severity.
 Topic creation, reference edits and
 notice publication retain stable mutation IDs for uncertain browser retries.
+
+### Personal topics in the shared dialog viewer
+
+A host can opt in by serving `assets/topics.js` (deferred before scroll.js)
+and adding a `scroll-topics` meta element with the same-origin edit endpoint
+in `content` and a CSRF token in `data-csrf`. Without these, the viewer has
+no topic controls. The host owns access checks, persistence and scheduling.
+The library never sends dialog to a discovery service.
+
+The feed supplies `topics.items` in activity order with string IDs, names,
+counts, automatic origin and latest timestamps. `topics.artifacts` maps URLs
+to titles from the whole selected history. Turns that accept topics set
+`topicEligible` and list `subjects` with id, explicit flag and reason.
+The host applies the `topic` query parameter before search and paging. POST
+actions are create, rename, discard, merge, assign and remove.
+
+The local observer in `ui/topics.py` groups prompts and replies by native
+session. New labels require repeated human mentions and corroborating replies.
+Existing names, aliases and distinctive words from accepted examples provide
+matches across sessions. Rejected example words lose their influence. Keep
+explicit decisions, including removals, ahead of any subsequent suggestions.

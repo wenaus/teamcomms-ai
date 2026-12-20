@@ -203,3 +203,17 @@ mark { color: #ffdb92; background: #55412d }
 article.unread { border-left-color: #dab95d; background-color: #302c22 }
 .meta .board-link { color: var(--mint); font-weight: 400 }
 #board-menu .delete-note { color: #ffb19a }
+
+#topic-row button[draggable=true] { color: var(--mint) }
+#topic-row button[aria-pressed=true] { color: white; border-color: var(--mint) }
+.meta button.subject { font-weight: normal; color: var(--muted); border-bottom: 1px dashed currentColor }
+.meta button.subject.assigned { color: var(--mint); border-bottom-style: solid }
+article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
+#topic-editor { color: inherit; background: #202328; border: 1px solid #596471; border-radius: 6px;
+  padding: 16px; width: min(440px, 94vw) }
+#topic-editor::backdrop { background: #0009 }
+#topic-editor > * { margin: 5px 0 }
+#topic-editor div, #topic-editor form { display: flex; align-items: center; flex-wrap: wrap; gap: 6px }
+#topic-editor input, #topic-editor select, #topic-editor span { flex: 1; min-width: 12ch; overflow-wrap: anywhere }
+#topic-editor select { font: inherit; padding: 4px; background: #292d32 }
+.topic-error { color: #ffb19a }

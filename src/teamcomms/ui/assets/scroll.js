@@ -61,6 +61,23 @@
     a.rel = 'noopener noreferrer';
     return a;
   };
+  let subject = '';
+  const topicUI = window.scrollTopics?.({
+    node, link,
+    open: id => navigate(address('', '', [], false, {topic:id})),
+    reload(reset) {
+      if (reset) history.replaceState(history.state, '', address('', query));
+      else remember();
+      restore();
+    },
+    report(message) { $('error').textContent = message; $('error').hidden = false; }
+  });
+  function reportMissingTopic() {
+    const clear = node('button', 'Show all dialog');
+    clear.onclick = () => navigate(address('', '', [], false, {topic:''}));
+    $('error').replaceChildren('Topic or turn unavailable. ', clear);
+    $('error').hidden = false;
+  }
   function pin(id) {
     if (id === null || !selected.has(id) || pinned.has(id)) return;
     pinned.add(id);
@@ -101,6 +118,9 @@
   function address(turn = '', q = '', sessions = selected, save = false, options = {}) {
     const {windowDays = days, any = searchAny, from = save ? returnTo : '', pins = pinned} = options;
     const p = new URLSearchParams();
+    const topic = options.topic ?? subject;
+    if (topic && ![...sessions].some(s => ['board', 'teamcomms'].includes(names.get(s)?.kind)))
+      p.set('topic', topic);
     for (const s of sessions) p.append(pins.has(s) ? 'pin' : 'session', s);
     if (from) p.set('from', from);
     if (any && p.size && (q || save)) p.set('scope', 'any');
@@ -129,7 +149,8 @@
   }
   function stopLabel(params) {
     const ids = [...params.getAll('pin'), ...params.getAll('session')];
-    const sessions = ids.map(id => names.get(id)?.name || id).join(', ') || 'All';
+    const sessions = [topicUI?.name(params.get('topic')), ...ids.map(id => names.get(id)?.name || id)]
+      .filter(Boolean).join(', ') || 'All';
     const q = params.get('q');
     if (q) {
       const scope = params.get('scope') === 'any' ? 'Any' : sessions;
@@ -584,6 +605,7 @@
   }
   function artifacts() {
     const found = new Map();
+    if (subject) topicUI?.artifacts(found);
     for (let i = rows.length - 1; i >= 0; --i) {
       const row = rows[i];
       if (fold(row)) continue;
@@ -596,7 +618,7 @@
       }
     }
     $('sources').hidden = !found.size;
-    $('links-label').textContent = distilled ? 'Selected links' : 'All links';
+    $('links-label').textContent = subject ? 'Artifacts' : distilled ? 'Selected links' : 'All links';
     $('links').replaceChildren(...found.values());
   }
   function routineUpdate(r) {
@@ -628,6 +650,8 @@
   }
   function joins(previous, next) {
     return distilled && !query && next && ['user', 'human'].includes(previous.role)
+      && previous.topicEligible === next.topicEligible
+      && JSON.stringify(previous.subjects) === JSON.stringify(next.subjects)
       && previous.role === next.role && previous.session === next.session
       && previous.session !== '_other' && previous.speaker === next.speaker
       && Math.abs(next.time - previous.time) <= 300;
@@ -691,6 +715,7 @@
     top.append(speaker);
     if (row.audience) top.append(node('span', '→ ' + row.audience));
     top.append(meta);
+    topicUI?.decorate(article, top, parts);
     if (filtered) {
       const id = 'joined-' + row.id;
       const visible = unfolded.has(id);
@@ -890,6 +915,7 @@
     const wholeBoard = poll && !watching && !before && rows.length <= 12 &&
       rows.some(r => r.role === 'note');
     const params = new URLSearchParams();
+    if (subject) params.set('topic', subject);
     if (!query || !searchAny || watching) {
       for (const s of selected) params.append('session', s);
     }
@@ -915,9 +941,13 @@
     try {
       const res = await fetch(feed + '?' + params, {cache:'no-store', redirect:'error'});
       if (version !== epoch) return;
-      if (res.status === 400 && poll && rows.some(r => r.role === 'note' && r.id === params.get('after'))) {
+      if (res.status === 400 && poll && (subject || rows.some(r => r.role === 'note' && r.id === params.get('after')))) {
         history.replaceState(history.state, '', address('', query));
         restore();
+        return;
+      }
+      if (res.status === 400 && subject && !dir) {
+        reportMissingTopic();
         return;
       }
       if (!res.ok) throw Error(res.status === 400 ? 'Turn unavailable in this selection.' : 'Dialog unavailable (' + res.status + ').');
@@ -926,6 +956,7 @@
       // The reader can move in either direction while a refresh is in flight.
       if (poll) syncFollow();
       $('error').hidden = true;
+      topicUI?.update(data.topics, subject);
       const seen = new Map(rows.map(r => [r.id, r]));
       let revised = false;
       if (poll && !watching && !data.after) {
@@ -942,6 +973,10 @@
         }
       }
       for (const item of data.turns) {
+        if (seen.has(item.id) && JSON.stringify(item.subjects) !== JSON.stringify(seen.get(item.id).subjects)) {
+          seen.get(item.id).subjects = item.subjects;
+          revised = true;
+        }
         if (seen.has(item.id) && JSON.stringify(item.boardLinks) !== JSON.stringify(seen.get(item.id).boardLinks)) {
           seen.get(item.id).boardLinks = item.boardLinks;
           revised = true;
@@ -1030,6 +1065,7 @@
     step = history.state?.scrollStep || 0;
     lastStep = Math.max(step, lastStep);
     const p = new URLSearchParams(location.search);
+    subject = topicUI && p.get('topic') || '';
     query = p.get('q') || '';
     match = query ? p.get('match') || '' : '';
     days = searchDays(p);
@@ -1195,7 +1231,7 @@
   });
   main.addEventListener('scrollend', remember);
   function poll() {
-    if (!document.hidden && getSelection().isCollapsed && !$('board-editor').open &&
+    if (!document.hidden && !topicUI?.editing() && getSelection().isCollapsed && !$('board-editor').open &&
         !$('board-menu').matches(':popover-open')) load('poll');
   }
   document.addEventListener('visibilitychange', poll);
