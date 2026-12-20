@@ -325,6 +325,26 @@ def check():
         expect(page.locator('article#turn-185')).to_have_count(0)
         page.goto('https://scroll.test/scroll?turn=185')
         expect(page.locator('#turn-185.expanded')).to_be_visible()
+        # History created before named stops was deployed carries only URLs.
+        page.goto('https://scroll.test/scroll?session=ops')
+        expect(page.locator('#turn-5')).to_be_attached()
+        page.evaluate("""() => {
+            history.pushState({scrollStep:1}, '', '?session=ops&scope=any&q=momenta&days=7');
+            history.pushState({scrollStep:2}, '', '?session=analysis');
+        }""")
+        page.reload()
+        page.click('#back', delay=500)
+        expect(history_list.locator('button')).to_have_text(['Any · “momenta” · 7d', 'ops · Live'])
+
+        # Browsers without the Navigation API can still retain new labels on reload.
+        page.add_init_script("Object.defineProperty(window, 'navigation', {value:undefined})")
+        page.goto('https://scroll.test/scroll?session=ops')
+        expect(page.locator('#turn-5')).to_be_attached()
+        page.locator('#sessions button').first.click()
+        expect(active).to_have_text('All')
+        page.reload()
+        page.click('#back', delay=500)
+        expect(history_list.locator('button')).to_have_text(['ops · Live'])
         assert not errors, errors
         assert page.evaluate('document.body.scrollWidth <= innerWidth')
         browser.close()

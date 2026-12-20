@@ -64,7 +64,11 @@ to return to live and clear the count. Scroll checks every five seconds
 while the page is visible.
 
 Click **Back** or **Forward** to move one step in browser history. Hold
-either button to choose a destination, nearest first. With the button
+either button to choose a destination, nearest first. Each label identifies
+the session and whether you were live, reading earlier dialog or searching.
+Search labels include the query and time window. When the browser hides
+earlier URLs, Scroll keeps new labels in the tab's session storage.
+With the button
 focused, press **↓** to open the list and **Esc** to dismiss it.
 A trip to **Live**, a session
 selection, a search or a jump to a match's context creates a history entry.

@@ -3,19 +3,36 @@
   const $ = id => document.getElementById(id);
   const main = document.querySelector('main');
   const feed = document.body.dataset.feed;
+  const pageTitle = document.title;
   history.scrollRestoration = 'manual';
   let step = history.state?.scrollStep || 0, lastStep = step, saveTimer;
   const stops = new Map();
-  // Recover labels after a reload where the browser exposes its history entries.
+  const oldURLs = new Map();
+  let tabKey;
+  // Visits from earlier Scroll versions have URLs but no saved labels.
   if (window.navigation?.currentEntry) {
     const first = navigation.currentEntry.index - step;
     for (const entry of navigation.entries()) {
       const index = entry.index - first;
+      if (index < 0 || !entry.sameDocument || !entry.url) continue;
+      const url = new URL(entry.url);
+      if (url.pathname !== location.pathname) continue;
       const state = entry.getState();
-      if (index < 0 || state?.scrollStep !== index || new URL(entry.url).pathname !== location.pathname) continue;
-      stops.set(index, state.scrollLabel);
+      if (state?.scrollStep === index && state.scrollLabel) stops.set(index, state.scrollLabel);
+      else oldURLs.set(index, url.searchParams);
       lastStep = Math.max(lastStep, index);
     }
+  } else {
+    // Browsers without the Navigation API cannot enumerate earlier URLs.
+    // Retain just this tab's labels, never the dialog text.
+    tabKey = history.state?.scrollTrail || 'scroll-' + Date.now();
+    history.replaceState({...history.state, scrollTrail:tabKey}, '');
+    try {
+      for (const [index, label] of JSON.parse(sessionStorage.getItem(tabKey) || '[]')) {
+        stops.set(index, label);
+        lastStep = Math.max(lastStep, index);
+      }
+    } catch { /* Storage may be disabled. In-page navigation still works. */ }
   }
   let reading = null;
   let rows = [], selected = new Set(), names = new Map(), unfolded = new Set();
@@ -105,19 +122,32 @@
     }
     return location.pathname + (p.size ? '?' + p : '');
   }
-  function stopLabel() {
-    const sessions = [...selected].map(id => names.get(id)?.name || id).join(', ') || 'All';
-    if (query) return (searchAny ? 'Any' : sessions) + ' · “' + query + '” · ' + (days ? days + 'd' : 'all days');
-    if (follow) return sessions + ' · Live';
-    const anchor = capture();
-    const stamp = anchor && $(anchor.id)?.querySelector('.meta time');
-    return sessions + (stamp ? ' · ' + stamp.firstChild.textContent : '');
+  function stopLabel(params) {
+    const ids = [...params.getAll('pin'), ...params.getAll('session')];
+    const sessions = ids.map(id => names.get(id)?.name || id).join(', ') || 'All';
+    const q = params.get('q');
+    if (q) {
+      const scope = params.get('scope') === 'any' ? 'Any' : sessions;
+      const days = Number(params.get('days'));
+      return scope + ' · “' + q + '” · ' + (days ? days + 'd' : 'all days');
+    }
+    const turn = params.get('turn') || params.get('at');
+    if (!turn) return sessions + ' · Live';
+    const el = $('turn-' + turn) || (turn.startsWith('gap-') ? $(turn) : null);
+    const stamp = (el?.closest('article') || el)?.querySelector('.meta time');
+    return sessions + ' · ' + (stamp?.firstChild.textContent || 'Earlier dialog');
   }
   function saveStop(url) {
-    const label = stopLabel();
-    stops.set(step, label);
     if (location.pathname + location.search !== url)
       history.replaceState(history.state, '', url);
+    const label = stopLabel(new URLSearchParams(location.search));
+    document.title = pageTitle + ' · ' + label;
+    if (stops.get(step) !== label) {
+      stops.set(step, label);
+      if (tabKey) {
+        try { sessionStorage.setItem(tabKey, JSON.stringify([...stops])); } catch { /* In memory only. */ }
+      }
+    }
     if (window.navigation?.currentEntry && navigation.currentEntry.getState()?.scrollLabel !== label)
       navigation.updateCurrentEntry({state:{scrollStep:step, scrollLabel:label}});
   }
@@ -129,8 +159,9 @@
   function navigate(url, search = false) {
     remember();
     if (location.pathname + location.search === url) return;
-    history.pushState({scrollStep: ++step, search}, '', url);
+    history.pushState({scrollStep: ++step, search, scrollTrail:tabKey}, '', url);
     for (const index of stops.keys()) if (index >= step) stops.delete(index);
+    for (const index of oldURLs.keys()) if (index >= step) oldURLs.delete(index);
     lastStep = step;
     restore();
   }
@@ -681,7 +712,8 @@
     const items = [];
     for (let i = step + delta; i >= 0 && i <= lastStep; i += delta) {
       const n = Math.abs(i - step);
-      const item = node('button', stops.get(i) || n + (delta < 0 ? ' back' : ' forward'));
+      const label = stops.get(i) || (oldURLs.has(i) && stopLabel(oldURLs.get(i)));
+      const item = node('button', label || n + (delta < 0 ? ' back' : ' forward'));
       item.onclick = () => jump(i - step);
       items.push(item);
     }
