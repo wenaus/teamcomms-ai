@@ -212,33 +212,36 @@
       if (el.textContent !== label) el.textContent = label;
     }
   }
-  function people() {
-    const items = [];
-    for (const id of selected) {
-      for (const person of names.get(id)?.people || []) {
-        const button = node('button', person.name);
-        const age = ageLabel(person.latest, 'time');
-        const when = new Date(person.latest * 1000);
-        age.dateTime = when.toISOString();
-        button.append(' ', age);
-        button.title = 'Go to last contribution · ' + when.toLocaleString();
-        button.onclick = () => navigate(address(person.turn), Boolean(query));
-        items.push(button);
-      }
-    }
-    $('people-row').hidden = !items.length;
-    $('people').replaceChildren(...items);
+  function teamRow(id, all, people = []) {
+    const stream = $('team-stream');
+    // Keep the same button under the pointer throughout a double click.
+    if (stream.firstChild !== all) stream.replaceChildren(all);
+    $('people-label').hidden = !people.length;
+    $('people').replaceChildren(...people.map(person => {
+      const button = node('button', person.name);
+      const age = ageLabel(person.latest, 'time');
+      const when = new Date(person.latest * 1000);
+      age.dateTime = when.toISOString();
+      button.append(' ', age);
+      button.title = 'Go to last contribution · ' + when.toLocaleString();
+      button.onclick = () => {
+        const streams = selected.has(id) ? selected : [...pinned, id];
+        navigate(address(person.turn, '', streams), Boolean(query));
+      };
+      return button;
+    }));
   }
   function sessions() {
     searchScope();
-    people();
     const items = [sessionButton('All', null)];
+    let hasTeam = false;
     const ids = [...new Set([...names.keys(), ...selected])];
     const last = id => names.get(id)?.latest || 0;
     for (const id of ids.sort((a,b) => last(b) - last(a))) {
       const s = names.get(id) || {name:id,host:''};
-      const b = sessionButton(s.name || id.slice(0, 8), id);
-      b.title = [s.host, id].filter(Boolean).join(' · ');
+      const team = s.kind === 'teamcomms';
+      const b = sessionButton(team ? 'All' : s.name || id.slice(0, 8), id);
+      b.title = team ? 'All TeamComms' : [s.host, id].filter(Boolean).join(' · ');
       b.title += pinned.has(id) ? '\nPinned · click to remove' : '\nDouble-click or Shift+Enter to pin';
       if (s.latest) {
         const age = ageLabel(s.latest, 'time');
@@ -247,8 +250,13 @@
         b.title += '\nLast dialog turn ' + when.toLocaleString();
         b.append(' ', age);
       }
-      items.push(b);
+      if (team) {
+        hasTeam = true;
+        b.setAttribute('aria-label', 'All TeamComms');
+        teamRow(id, b, s.people);
+      } else items.push(b);
     }
+    $('team-row').hidden = !hasTeam;
     const list = $('sessions');
     items.forEach((b, index) => {
       if (list.children[index] !== b) list.insertBefore(b, list.children[index] || null);
@@ -599,9 +607,6 @@
     const params = new URLSearchParams();
     if (!query || !searchAny || watching) {
       for (const s of selected) params.append('session', s);
-    } else {
-      // Any widens the search while leaving the pinned participants in place.
-      for (const s of selected) params.append('people', s);
     }
     if (query && !watching) {
       params.set('q', query);

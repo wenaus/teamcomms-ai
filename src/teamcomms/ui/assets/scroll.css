@@ -51,11 +51,12 @@ article[aria-current=true] { outline: 1px solid #ffdb92; outline-offset: -1px }
 #session-row { padding-block: 4px }
 .band > span { color: var(--muted); min-width: 8ch }
 .band > div { display: flex; gap: 4px; flex-wrap: wrap; max-height: 86px; overflow: auto }
-#sessions time, #people time { color: var(--muted); font-size: 11px; pointer-events: none }
-#people-row { margin-top: 2px }
-#people button { white-space: nowrap }
-#people-row > span { white-space: nowrap }
-#sessions .pinned::before {
+#bands time { color: var(--muted); font-size: 11px; pointer-events: none }
+#team-row { margin-top: 2px; align-items: center; flex-wrap: wrap; white-space: nowrap }
+#team-row > div { overflow: visible; max-height: none }
+#team-row #people { flex: 1 1 auto; min-width: 0; max-height: 86px; overflow: auto }
+#team-row #people-label { margin-left: 12px }
+#bands .pinned::before {
   content: ''; display: inline-block; width: 12px; height: 15px;
   margin-right: 6px; vertical-align: -3px; transform: rotate(40deg);
   background: var(--mint);
