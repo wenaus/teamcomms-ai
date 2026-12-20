@@ -95,7 +95,7 @@ def check():
         expect(page.locator('article.expanded')).to_have_count(0)
         expect(page.locator('#sessions button').nth(1)).to_contain_text('ops')
         expect(page.locator('#sessions .agent')).to_contain_text('ops')
-        expect(page.locator('#sessions .agent')).to_have_css('background-color', 'rgb(248, 244, 254)')
+        expect(page.locator('#sessions .agent')).to_have_css('background-color', 'rgb(51, 45, 64)')
         expect(page.locator('#sessions time').first).to_contain_text('ago')
         stamp = page.locator('#turn-3 .meta time').inner_text()
         assert ',' not in stamp and ' (' in stamp and stamp.endswith(' ago)'), stamp
