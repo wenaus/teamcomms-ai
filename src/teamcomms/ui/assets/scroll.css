@@ -2,6 +2,7 @@
   color-scheme: dark;
   font: 13px/1.45 'SF Mono', Monaco, Menlo, Consolas, monospace;
   background: #181a1d; color: #e2e5e8;
+  --ai-fg: #5b21b6; --ai-bg: #f8f4fe;
   --line: #383c42; --muted: #abb3bc; --link: #94c8fa; --mint: #8ed7b6;
 }
 * { box-sizing: border-box }
@@ -52,6 +53,12 @@ article[aria-current=true] { outline: 1px solid #ffdb92; outline-offset: -1px }
 .band > span { color: var(--muted); min-width: 8ch }
 .band > div { display: flex; gap: 4px; flex-wrap: wrap; max-height: 86px; overflow: auto }
 #bands time { color: var(--muted); font-size: 11px; pointer-events: none }
+#sessions .agent { color: var(--ai-fg); background: var(--ai-bg); border-color: var(--ai-fg) }
+#sessions .agent time { color: inherit }
+#sessions .agent:hover { background: #e9ddfc }
+#sessions .agent[aria-pressed=true] { color: #fff; background: var(--ai-fg); border-color: #ceb7f7 }
+#sessions .agent.pinned::before { background: #187456 }
+#sessions .agent.pinned[aria-pressed=true]::before { background: var(--mint) }
 #team-row { margin-top: 2px; align-items: center; flex-wrap: wrap; white-space: nowrap }
 #team-row > div { overflow: visible; max-height: none }
 #team-row #people { flex: 1 1 auto; min-width: 0; max-height: 86px; overflow: auto }

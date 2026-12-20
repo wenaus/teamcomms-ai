@@ -43,6 +43,7 @@ def check():
                 start = max(0, end-60)
             sessions = {s:{'name':s, 'latest':max(t['time'] for t in turns if t['session'] == s)}
                         for s in ['analysis','ops']}
+            sessions['ops']['kind'] = 'agent'
             if turns[-1]['session'] == '_teamcomms':
                 sessions['_teamcomms'] = dict(name='TeamComms', kind='teamcomms', latest=turns[-1]['time'],
                     people=[dict(name='Operator', via_ai=True, turn='tc', latest=turns[-1]['time'])])
@@ -93,6 +94,8 @@ def check():
         expect(page.locator('#collapse')).to_have_text('Expand all')
         expect(page.locator('article.expanded')).to_have_count(0)
         expect(page.locator('#sessions button').nth(1)).to_contain_text('ops')
+        expect(page.locator('#sessions .agent')).to_contain_text('ops')
+        expect(page.locator('#sessions .agent')).to_have_css('background-color', 'rgb(248, 244, 254)')
         expect(page.locator('#sessions time').first).to_contain_text('ago')
         stamp = page.locator('#turn-3 .meta time').inner_text()
         assert ',' not in stamp and ' (' in stamp and stamp.endswith(' ago)'), stamp

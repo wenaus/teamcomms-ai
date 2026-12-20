@@ -241,7 +241,8 @@
       const s = names.get(id) || {name:id,host:''};
       const team = s.kind === 'teamcomms';
       const b = sessionButton(team ? 'All' : s.name || id.slice(0, 8), id);
-      b.title = team ? 'All TeamComms' : [s.host, id].filter(Boolean).join(' · ');
+      b.classList.toggle('agent', s.kind === 'agent');
+      b.title = team ? 'All TeamComms' : [s.kind === 'agent' && 'Agent', s.host, id].filter(Boolean).join(' · ');
       b.title += pinned.has(id) ? '\nPinned · click to remove' : '\nDouble-click or Shift+Enter to pin';
       if (s.latest) {
         const age = ageLabel(s.latest, 'time');
@@ -643,7 +644,7 @@
         if ((!dir || poll) && (!selected.size || selected.has(id))) latest = Math.max(latest, s.latest || 0);
         const previous = names.get(id);
         if (previous && previous.latest > s.latest) continue;
-        if (!previous || previous.latest !== s.latest || previous.name !== s.name ||
+        if (!previous || previous.latest !== s.latest || previous.name !== s.name || previous.kind !== s.kind ||
             JSON.stringify(previous.people) !== JSON.stringify(s.people)) changed = true;
         names.set(id, s);
       }
