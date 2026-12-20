@@ -42,12 +42,17 @@ The host can supply a turn's `scroll_links` map of URLs to descriptive labels.
 Only links present in the rendered turn qualify. Turn **Distilled** off
 for **All links**. Hover over a link for its speaker, session, time and URL.
 
-Search includes folded turns in the selected sessions. It defaults to the
+Search defaults to the selected session or sessions. Choose **Any** to
+search all sessions while keeping your live selection. Switch between
+the two to repeat a search. **Go here** on a match from **Any** opens
+that session. **Back to results** restores the search. **Clear** takes
+you back to the original live selection.
+
+Search includes folded turns and defaults to the
 last 24 hours. Enter the number of days back beside **Search**, or use **0**
 for all history. The window applies only to search. Results start at the
 newest match. Use **↑** for older matching turns and **↓** for newer ones.
-**Go here** opens the conversation around a match. **Back to results**
-returns to the match. **copy_text** copies the full source text, including
+**copy_text** copies the full source text, including
 Markdown. **copy_scrollpoint** copies a URL to the turn in context. When the
 host supplies an entry URL, **copy_link** copies it. Scroll toward either
 end to load more turns. Scrolling up pauses

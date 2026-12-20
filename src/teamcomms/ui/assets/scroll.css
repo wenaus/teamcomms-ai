@@ -37,6 +37,8 @@ input { width: 21ch; min-width: 60px; background: #15171a; padding: 3px 8px }
 .days { display: flex; align-items: center; gap: 4px; color: var(--muted) }
 #days { width: 6ch; min-width: 0; padding-inline: 3px; text-align: right }
 #matches { display: flex; gap: 2px }
+#scope { display: flex; gap: 2px }
+#search-selected { max-width: 15ch; overflow: hidden; text-overflow: ellipsis }
 #matches button { padding-inline: 5px }
 article[aria-current=true] { outline: 1px solid #ffdb92; outline-offset: -1px }
 .band { margin-top: 6px; font-size: 12px; align-items: baseline; flex-wrap: nowrap }
@@ -91,9 +93,19 @@ article .meta button.filtered { font-weight: 400; color: var(--muted) }
 #turns > details > summary:hover { color: var(--link) }
 mark { color: #ffdb92; background: #55412d }
 :focus-visible { outline: 2px solid var(--link); outline-offset: -2px }
-@media (max-width: 1000px) {
+@media (max-width: 1400px) {
   .toolbar { --section-gap: 12px }
   .history span, .brand { display: none }
+}
+@media (min-width: 1161px) {
+  .toolbar { flex-wrap: nowrap }
+  .actions { flex: none }
+  #search-selected { max-width: 11ch }
+}
+@media (max-width: 1160px) {
+  .actions { flex-basis: 100% }
+  #scope { margin-right: 8px }
+  #scope:before { content: 'Search'; align-self: center; margin-right: 3px }
 }
 @media (max-width: 800px) {
   header { padding: 6px 8px 4px }

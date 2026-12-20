@@ -22,6 +22,10 @@ __NAV__
       <form id="search" role="search">
         <input type="search" name="q" maxlength="240" id="q" placeholder="Search dialog" aria-label="Search dialog" autocomplete="off">
         <button aria-label="Search" title="Search"><span>Search</span><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg></button>
+        <div id="scope" role="group" aria-label="Search sessions" hidden>
+          <button type="button" id="search-selected" aria-pressed="true"></button>
+          <button type="button" id="search-any" aria-pressed="false" title="Search any session">Any</button>
+        </div>
         <label class="days" title="Search the last N × 24 hours. Use 0 for all history.">
           <input type="number" id="days" name="days" min="0" step="1" value="1" required aria-label="Days back">
           <span id="days-label">day back</span>

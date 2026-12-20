@@ -17,6 +17,8 @@
   let latest = 0, watchFrom = '';
   let distilled = true, query = '', days = 1, focus = '';
   let match = '';
+  let searchAny = false;
+  let returnTo = '';
   const node = (tag, text, cls) => {
     const n = document.createElement(tag);
     if (text !== undefined) n.textContent = text;
@@ -66,9 +68,12 @@
     follow = !query && !after && main.scrollHeight - main.clientHeight - main.scrollTop <= 1;
     if (follow) pending = 0;
   }
-  function address(turn = '', q = '', sessions = selected, save = false, windowDays = days) {
+  function address(turn = '', q = '', sessions = selected, save = false, options = {}) {
+    const {windowDays = days, any = searchAny, from = save ? returnTo : '', pins = pinned} = options;
     const p = new URLSearchParams();
-    for (const s of sessions) p.append(pinned.has(s) ? 'pin' : 'session', s);
+    for (const s of sessions) p.append(pins.has(s) ? 'pin' : 'session', s);
+    if (from) p.set('from', from);
+    if (any && p.size && (q || save)) p.set('scope', 'any');
     if (q) p.set('q', q);
     if (q || windowDays !== 1) p.set('days', windowDays);
     if (turn) p.set('turn', turn);
@@ -146,6 +151,7 @@
     }
   }
   function sessions() {
+    searchScope();
     const items = [sessionButton('All', null)];
     const ids = [...new Set([...names.keys(), ...selected])];
     const last = id => names.get(id)?.latest || 0;
@@ -362,8 +368,14 @@
       const heading = ['**' + row.speaker + '**', label, day + ' ' + date.getFullYear() + ' ' + clock];
       return heading.filter(Boolean).join(' · ') + '\n\n' + fullText();
     });
+    function scrollpoint() {
+      if (!query || (!searchAny && selected.size) || !source.session) return address(source.id);
+      const home = new URLSearchParams();
+      for (const s of selected) home.append(pinned.has(s) ? 'pin' : 'session', s);
+      return address(source.id, '', [source.session], false, {from:home.toString() || 'all', pins:new Set()});
+    }
     top.append(copyButton('copy_scrollpoint', 'Copy a link to this point in Scroll with surrounding dialog',
-      () => new URL(address(source.id), location.href).href));
+      () => new URL(scrollpoint(), location.href).href));
     if (source.href) {
       const entry = link('Entry ↗', source.href);
       entry.title = 'Open the TJAI entry for the ' + which + ' in a new tab';
@@ -373,7 +385,10 @@
       if (match === row.id) article.setAttribute('aria-current', 'true');
       const context = node('button','Go here');
       context.title = 'Go to this turn in the surrounding dialog';
-      context.onclick = () => { selectMatch(row.id); navigate(address(row.id), true); };
+      context.onclick = () => {
+        selectMatch(row.id);
+        navigate(scrollpoint(), true);
+      };
       top.append(context);
     }
     const body = node('div');
@@ -496,7 +511,9 @@
     const poll = dir === 'poll';
     const watching = poll && (after || query);
     const params = new URLSearchParams();
-    for (const s of selected) params.append('session', s);
+    if (!query || !searchAny || watching) {
+      for (const s of selected) params.append('session', s);
+    }
     if (query && !watching) {
       params.set('q', query);
       params.set('days', days);
@@ -602,6 +619,8 @@
     focus = p.get('turn') || '';
     pinned = new Set(p.getAll('pin'));
     selected = new Set([...pinned, ...p.getAll('session')]);
+    searchAny = selected.size > 0 && p.get('scope') === 'any';
+    returnTo = focus ? p.get('from') || '' : '';
     distilled = p.get('view') !== 'all';
     expandAll = p.get('open') === 'all';
     const overrides = expandAll ? p.get('closed') : (p.get('open') ?? focus);
@@ -642,6 +661,34 @@
     draw(a);
     remember();
   };
+  const narrow = matchMedia('(max-width: 1160px)');
+  function placeScope() {
+    if (narrow.matches) document.querySelector('.actions').prepend($('scope'));
+    else document.querySelector('.days').before($('scope'));
+  }
+  narrow.addEventListener('change', placeScope);
+  placeScope();
+  function searchScope() {
+    $('scope').hidden = !selected.size;
+    const labels = [...selected].map(id => names.get(id)?.name || id);
+    $('search-selected').textContent = labels.length === 1 ? labels[0] : 'Selected';
+    $('search-selected').title = 'Search ' + labels.join(', ');
+    $('search-selected').setAttribute('aria-pressed', !searchAny);
+    $('search-any').setAttribute('aria-pressed', searchAny);
+  }
+  function setScope(any) {
+    if (any === searchAny) return;
+    if (query) {
+      if ($('search').reportValidity())
+        navigate(address('', $('q').value.trim(), selected, false, {windowDays:$('days').valueAsNumber, any}));
+    } else {
+      searchAny = any;
+      searchScope();
+      history.replaceState(history.state, '', address(focus, query, selected, true));
+    }
+  }
+  $('search-selected').onclick = () => setScope(false);
+  $('search-any').onclick = () => setScope(true);
   function daysLabel() {
     const value = $('days').valueAsNumber;
     $('days-label').textContent = value === 1 ? 'day back' : value === 0 ? 'all days' : 'days back';
@@ -654,9 +701,15 @@
   };
   $('search').onsubmit = e => {
     e.preventDefault();
-    navigate(address('', $('q').value.trim(), selected, false, $('days').valueAsNumber));
+    navigate(address('', $('q').value.trim(), selected, false, {windowDays:$('days').valueAsNumber}));
   };
-  $('clear').onclick = () => { $('q').value = ''; navigate(address()); };
+  $('clear').onclick = () => {
+    $('q').value = '';
+    if (!returnTo) return navigate(address());
+    const home = new URLSearchParams(returnTo);
+    const pins = new Set(home.getAll('pin'));
+    navigate(address('', '', [...pins, ...home.getAll('session')], false, {pins}));
+  };
   $('q').onsearch = () => { if (!$('q').value && query) navigate(address()); };
   main.addEventListener('scroll', () => {
     if (!rows.length) return;
