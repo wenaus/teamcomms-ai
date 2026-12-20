@@ -36,8 +36,8 @@ button:disabled { opacity: .5; cursor: default }
 #distilled[aria-pressed=true]:before { visibility: visible }
 #live { color: inherit }
 #pending { color: #ffd393; font-weight: bold }
-#live[aria-pressed=true] { background: #1d382f; color: var(--mint); border-color: #437961 }
-#live[aria-pressed=true]:before { content: "● "; font-size: 10px }
+#live[aria-pressed=true] { display: inline-flex; align-items: center; background: #1d382f; color: var(--mint); border-color: #437961 }
+#live[aria-pressed=true]::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 6px }
 form { flex-wrap: nowrap; min-width: 0 }
 input { width: 21ch; min-width: 60px; background: #15171a; padding: 3px 8px }
 #search-window, #scope, .days { display: flex; align-items: center; gap: 5px; white-space: nowrap }
