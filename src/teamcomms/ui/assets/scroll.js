@@ -81,6 +81,7 @@
   }
   const topicUI = window.scrollTopics?.({
     node, link, go, readingTime,
+    resized() { if (follow) tail(); },
     open: id => {
       const streams = [...selected].filter(s => !['board', 'teamcomms'].includes(names.get(s)?.kind));
       navigate(address('', '', id ? streams : selected, false, {topic:id}));

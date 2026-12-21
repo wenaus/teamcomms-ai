@@ -1,6 +1,6 @@
 'use strict';
 // Topic activity uses the same clock, session selection and history as Scroll.
-window.dialogTimeline = function ({node, button, chip, go, readingTime, productLink}) {
+window.dialogTimeline = function ({node, button, chip, go, readingTime, productLink, artifactLabel}) {
   const ranges = [1, 3, 6, 12, 24, 48, 72, 168, 336, 720];
   const day = time => new Date(time * 1000).toLocaleDateString('en-GB', {day:'numeric', month:'short'});
   const minute = time => new Date(time * 1000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
@@ -124,7 +124,8 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
   function artifactRow(tracks, refs, start, width) {
     const row = node('div', undefined, 'time-lane artifact-lane');
     const line = node('div', undefined, 'time-line');
-    row.append(node('span', 'Artifacts · ' + refs.length), line);
+    const title = 'Artifacts · ' + refs.length;
+    row.append(artifactLabel?.(title) || node('span', title), line);
     tracks.append(row);
     let previousWidth = 0;
     function arrange() {

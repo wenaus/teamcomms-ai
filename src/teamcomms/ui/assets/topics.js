@@ -1,6 +1,6 @@
 'use strict';
 // Loaded only by hosts that offer personal topics. All labels are plain text.
-window.scrollTopics = function ({node, link, open, go, readingTime, reload, report}) {
+window.scrollTopics = function ({node, link, open, go, readingTime, reload, report, resized}) {
   const config = document.querySelector('meta[name="scroll-topics"]');
   const band = node('div', undefined, 'band');
   band.id = 'topic-row';
@@ -14,7 +14,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
   error.setAttribute('role', 'alert');
   let current = '', topics = new Map(), all = false, signature = '', dragging = '', busy = false;
   let listed = [], staged = null, activity = null;
-  const timeline = window.dialogTimeline?.({node, button, chip, go, readingTime, productLink});
+  const timeline = window.dialogTimeline?.({node, button, chip, go, readingTime, productLink, artifactLabel});
   const sessionKey = () => {
     const p = new URLSearchParams(location.search);
     return JSON.stringify([...p.getAll('session'), ...p.getAll('pin')].sort());
@@ -26,6 +26,32 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
   const sources = document.getElementById('sources');
   const list = document.getElementById('links');
   let display = 'artifacts', dataForTopic = null;
+  const toggle = button('Artifacts', toggleDetails);
+  const plotToggle = button('Artifacts', toggleDetails);
+  function artifactLabel(title) {
+    if (!dataForTopic?.artifacts.length || dataForTopic.interval) return null;
+    plotToggle.textContent = title;
+    return plotToggle;
+  }
+  function toggleDetails() {
+    const expand = !sources.classList.contains('artifact-details');
+    if (display !== 'artifacts') {
+      display = 'artifacts';
+      titleLine();
+      showReferences();
+    }
+    setDetails(expand);
+    resized();
+  }
+  function setDetails(expanded) {
+    sources.classList.toggle('artifact-details', expanded);
+    for (const b of [toggle, plotToggle]) {
+      b.setAttribute('aria-controls', 'links');
+      b.setAttribute('aria-expanded', expanded);
+      b.title = expanded ? 'Show compact artifacts' : 'Show one artifact per row with its source and discussion';
+    }
+  }
+  const when = new Intl.DateTimeFormat('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
   function productLink(url, title) {
     try {
       const u = new URL(url);
@@ -54,7 +80,17 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
         const source = link('↩', origin.href);
         source.title = 'Open the source conversation';
         source.setAttribute('aria-label', source.title + ' · ' + ref.title);
-        group.append(a, source);
+        const context = node('span', (ref.intervals || []).join(' · '), 'artifact-context');
+        const host = node('span', new URL(a.href).hostname, 'artifact-host');
+        const session = node('span', ref.session || '', 'artifact-session');
+        const time = node('time');
+        if (ref.stamp) {
+          const date = new Date(ref.stamp * 1000);
+          time.dateTime = date.toISOString();
+          time.textContent = when.format(date);
+          time.title = date.toLocaleString();
+        }
+        group.append(a, context, host, session, time, source);
         timeline?.bindReference(group, ref);
         fragment.append(group);
       }
@@ -62,8 +98,14 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     sources.hidden = !fragment.childElementCount;
     list.replaceChildren(fragment);
     const label = document.getElementById('links-label');
-    label.textContent = raw ? 'All links' : 'Artifacts';
-    label.title = raw ? 'Links throughout this topic' : 'References selected during the conversation';
+    if (raw) {
+      label.textContent = 'All links';
+      label.title = 'Links throughout this topic';
+    } else {
+      label.removeAttribute('title');
+      if (!label.contains(toggle)) label.replaceChildren(toggle);
+    }
+    setDetails(display === 'artifacts' && toggle.getAttribute('aria-expanded') === 'true');
   }
   function titleLine() {
     const t = topics.get(current);
@@ -93,6 +135,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
         showReferences();
       });
       b.disabled = !n;
+      b.title = (mode === display ? 'Hide ' : 'Show ') + label.toLowerCase();
       b.setAttribute('aria-pressed', !!n && mode === display);
       summary.append(b);
     }
@@ -242,6 +285,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
       showReferences();
     },
     reset() {
+      sources.classList.remove('artifact-details');
       band.hidden = true;
       summary.hidden = true;
       dataForTopic = null;

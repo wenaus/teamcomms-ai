@@ -226,6 +226,36 @@ article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
 #links .product a:first-child { border-radius: 4px 0 0 4px }
 #links .product a:last-child { flex: none; padding-inline: 6px; border-radius: 0 4px 4px 0; border-left: 0 }
 #links .product:is(.ref-match,:hover,:focus-within) a { background: #244c43; color: white; border-color: var(--mint) }
+#links-label button { padding: 0; background: none; border: none; color: var(--link); white-space: nowrap }
+#links-label button::after { content: ' ▸' }
+#links-label button[aria-expanded=true]::after { content: ' ▾' }
+#sources:not(.artifact-details) .product > :not(a) { display: none }
+/* Grow the pinned section with the list. For very long lists the page itself
+   can extend past the viewport, leaving the dialog accessible below it. */
+header:has(#bands #sources.artifact-details:not([hidden])) { flex: none; max-height: none; overflow: visible }
+body:has(#sources.artifact-details:not([hidden])) main { min-height: min(22dvh, 10rem) }
+#sources.artifact-details #links {
+  display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 18ch) auto auto auto;
+  flex: 1; min-width: 0; max-height: none; overflow: visible; gap: 0 10px;
+}
+#sources.artifact-details .product {
+  grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center;
+  color: var(--muted); border-bottom: 1px solid var(--line); overflow-wrap: anywhere;
+}
+#sources.artifact-details .product a {
+  background: transparent; border: none; white-space: normal; padding: 2px 4px; min-height: 0;
+}
+#sources.artifact-details .artifact-context { color: #d0d8e1 }
+#sources.artifact-details .artifact-session { color: var(--mint); max-width: 16ch }
+#sources.artifact-details time { white-space: nowrap }
+#sources.artifact-details .product:is(.ref-match,:hover,:focus-within) { background: #244c43 }
+@media (max-width: 850px) {
+  #sources.artifact-details #links { display: block }
+  #sources.artifact-details .product { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 3px 0 }
+  #sources.artifact-details .product a:first-child { width: 100%; padding-inline: 0 }
+  #sources.artifact-details .artifact-context:not(:empty) { width: 100% }
+  #sources.artifact-details .product a:last-child { margin-left: auto }
+}
 
 #live::after { content: " ▾"; opacity: .75 }
 #time-picker { background: #202328; color: inherit; border: 1px solid #596471; border-radius: 6px;
@@ -270,6 +300,8 @@ header:has(#topic-row:not([hidden]) .topic-lanes) { max-height: 75dvh }
 #topic-row .topic-lanes { display: block; max-height: none; overflow: visible }
 .artifact-lane { height: 18px; color: var(--mint); font-size: 11px }
 .artifact-lane > span { padding-left: 4px }
+.artifact-lane > button { text-align: left; min-height: 16px; padding: 0 4px; background: none; border: none }
+.artifact-lane > button:hover, #links-label button:hover { text-decoration: underline }
 .artifact-lane .artifact-marker { position: absolute; top: 50%; transform: translate(-50%,-50%);
   text-align: center; font: bold 16px/18px monospace; color: var(--mint); background: #202328;
   width: 18px; height: 18px; min-height: 0; padding: 0; border: none; border-radius: 3px }
