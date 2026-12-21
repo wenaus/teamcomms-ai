@@ -72,7 +72,7 @@ window.scrollComposer = function ({refresh, resize}) {
     const summary = target ? (chosen?.name || label) + ' · ' + activityLabel : '';
     state.hidden = !summary;
     state.dataset.state = value;
-    state.title = 'Last reported session activity. Updates can take about 30 seconds.';
+    state.title = 'Last reported session activity. Updates can take about 15 seconds.';
     if (state.textContent !== summary) state.textContent = summary;
     send.disabled = pending || !chosen || !field.value.trim();
     picker.disabled = pending;
