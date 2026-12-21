@@ -17,6 +17,7 @@ class Turn:
     session: tuple
     role: str
     text: str
+    scope: str = ''
 
 
 @dataclass
@@ -130,12 +131,15 @@ def discover(groups, spellings, known, limit=12):
             break
 
 
-def associations(groups, topics, examples):
+def associations(groups, topics, examples, *, discounted=None):
     """Yield (turn id, topic id, reason). The host keeps explicit decisions.
 
     topics maps stable IDs to names/aliases. examples maps IDs to lists of
     (accepted, text). A rejection suppresses its vocabulary as training evidence.
+    discounted maps (session name, topic) to phrases that cannot establish
+    that subject on their own, even after a restart of the named session.
     """
+    discounted = discounted or {}
     phrases = defaultdict(list)
     profiles = {}
     # A one-word alias can have several senses. Remember specific qualifiers
@@ -168,12 +172,15 @@ def associations(groups, topics, examples):
     previous = {}
     for group in groups:
         hits = {}
+        scope = group.turns[0].scope
         if long_names:
             for turn in group.turns:
                 body = " " + key(turn.text) + " "
                 group.phrases.update(p for p in long_names if " " + p + " " in body)
         for phrase in sorted(group.phrases & phrases.keys(), key=lambda p: (-len(p), p)):
             for topic in phrases[phrase]:
+                if phrase in discounted.get((scope, topic), ()):
+                    continue
                 if topic in rejected and ' ' not in phrase:
                     blocked = qualifiers.get((topic, phrase), ())
                     # Don't propagate a rejected mention to neighboring turns.
