@@ -404,6 +404,7 @@
       const when = new Date(person.latest * 1000);
       if (person.online) {
         button.classList.add('online');
+        button.append(' · ' + person.online);
         button.title = person.online + (person.online === 1 ? ' session online' : ' sessions online');
         button.setAttribute('aria-label', person.name + ' · ' + button.title);
       } else {

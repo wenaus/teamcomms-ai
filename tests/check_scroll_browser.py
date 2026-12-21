@@ -380,7 +380,7 @@ def check():
         expect(page.locator('#sessions')).not_to_contain_text('TeamComms')
         expect(page.locator('#team-stream time')).to_be_visible()
         expect(page.locator('#people-label')).to_have_text('Active this week')
-        expect(page.locator('#people span.online')).to_have_text('Reader')
+        expect(page.locator('#people span.online')).to_have_text('Reader · 2')
         expect(page.locator('#people button time')).to_be_visible()
         page.locator('#sessions button').filter(has_text='ops').click()
         expect(page.locator('#turn-tc')).to_have_count(0)
