@@ -15,14 +15,16 @@
 #board-editor button[aria-pressed=true] {color:#cce8ff;background:#203f5c;border-color:#72a7d7}
 #board-editor :is(.be-head,.be-foot,.be-tools,.be-views,.be-format,#be-search) {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 #board-editor :is(.be-head,.be-foot,.be-tools,#be-search) {padding:10px 14px}
-#board-editor .be-head {gap:12px}
+#board-editor[open] .be-head {gap:12px}
+#be-audience {border-left:1px solid #607183;padding-left:12px}
+#be-status:not(:empty) {color:#a0e5c4}
 #board-heading {font-size:18px}
 #be-audience,#board-editor #position,#be-status {color:var(--be-soft)}
 #board-editor #be-expand {margin-left:auto}
 #board-editor #board-title {margin:0 14px 4px;font-size:17px;background:#15191f;padding:8px 12px}
 #board-editor input::placeholder {color:#b6c1ce}
 #board-editor .be-tools {gap:10px 18px}
-#board-editor .be-format {gap:2px}
+#board-editor .be-tools .be-format {gap:2px}
 #board-editor .be-format button {background:transparent;border-color:transparent;padding:4px 8px}
 #board-editor #be-search {padding-top:0}
 #be-panes {flex:1;display:grid;min-height:170px;background:#161a1f;border-block:1px solid var(--be-line);grid-template: minmax(0,1fr) / minmax(0,1fr)}
@@ -50,7 +52,7 @@
 #be-preview :is(td,th) {border:1px solid #526376;padding:4px 10px}
 .split #be-preview {border-left:1px solid var(--be-line)}
 #board-editor #board-error:not(:empty) {background:#512c28;color:#ffe4da;padding:8px 14px;overflow-wrap:anywhere}
-#board-editor .be-foot {gap:10px}
+#board-editor[open] .be-foot {gap:16px}
 #board-editor #position {font-size:14px}
 #board-editor #board-cancel {margin-left:auto}
 #board-editor #board-save {background:#a0e5c4;color:#102c21;border-color:#a0e5c4;font-weight:700;padding-inline:16px}
@@ -60,8 +62,11 @@
   #board-editor {width:100vw;height:100dvh;border-radius:0}
   #board-editor :is(.be-head,.be-foot,.be-tools,#be-search) {padding:8px;gap:5px}
   #board-editor #board-title {margin:0 8px}
-  #board-editor .be-format {flex-wrap:nowrap;overflow-x:auto;max-width:100%}
-  #board-editor .be-format button {flex:none}
+  #board-editor .be-tools .be-format {flex-wrap:nowrap;overflow-x:auto;max-width:100%}
+  #board-editor .be-format button {flex:none;padding:3px 6px}
+  #board-editor #be-expand {display:none}
+  #board-editor #board-heading {font-size:16px}
+  #board-editor #be-audience {padding-left:8px;font-size:14px}
   #be-panes.split {grid-template:repeat(2,minmax(0,1fr)) / minmax(0,1fr)}
   .split #be-preview {border-top:1px solid var(--be-line);border-left:0}
   #board-editor #position {display:none}

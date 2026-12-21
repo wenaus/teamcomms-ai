@@ -178,7 +178,7 @@ window.editBoardItem = function ({
     else dismiss();
   };
   dialog.onkeydown = e => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    if (!e.defaultPrevented && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
       commit();
     }

@@ -498,15 +498,8 @@
         e.preventDefault();
         navigate(boardPath(id));
       };
-      // For a new team item, sign in before typing. There is no local
-      // draft to transfer and only the team editor can publish it.
-      const team = id === '_tcboard';
-      const add = node(team ? 'a' : 'button', 'New item', 'new-note');
-      if (team) {
-        add.href = teamEditor().href;
-        add.target = '_blank';
-        add.rel = 'noopener noreferrer';
-      } else add.onclick = () => compose(id);
+      const add = node('button', 'New item', 'new-note');
+      add.onclick = () => compose(id);
       section.append(title, add);
       if (s.count != null) section.append(node('span', s.count + (s.count === 1 ? ' entry' : ' entries')));
       if (s.lastEntry) {
@@ -629,62 +622,79 @@
     if (!response.ok) throw Error(result.error || 'Could not save this item.');
     return result;
   }
-  function teamEditor() {
+  // The sites isolate their windows. Deliver the signed-in save receipt back
+  // through a short-lived channel on this origin, without an opener.
+  const receipt = new URLSearchParams(location.hash.slice(1));
+  if (receipt.has('boardReceipt')) {
+    history.replaceState(history.state, '', location.pathname + location.search);
+    const channel = new BroadcastChannel('tc-board-' + receipt.get('boardReceipt'));
+    channel.onmessage = () => { channel.close(); window.close(); };
+    channel.postMessage({entry:receipt.get('entry')});
+    setTimeout(() => channel.close(), 5000);
+  }
+  async function reviewOnTeam(draft, editing, source, parts, status) {
     const url = new URL(boards.dataset.team);
-    if (url.pathname.endsWith('/entries')) {
-      url.searchParams.set('board', 'tc');
-      url.searchParams.set('new', '1');
+    const popup = window.open('about:blank', '_blank', 'popup,width=830,height=760');
+    if (!popup) throw Error('Allow the TeamComms window to open, then try again.');
+    popup.opener = null;
+    const nonce = crypto.randomUUID();
+    const payload = new URLSearchParams({receipt:nonce, key:draft.key, draft:draft.content, title:draft.title});
+    if (editing) {
+      payload.set('entry', editing.teamEntry);
+      payload.set('revision', editing.teamRevision);
     }
-    return url;
+    try {
+      if (source) {
+        const result = await saveNote({teamDraft:true, origin:source.id, parts:parts.map(p => p.id)});
+        payload.set('ref', result.reference);
+      }
+    } catch (error) { popup.close(); throw error; }
+    url.hash = payload.toString();
+    const channel = new BroadcastChannel('tc-board-' + nonce);
+    status('Awaiting team confirmation');
+    return new Promise((resolve, reject) => {
+      // COOP also makes popup.closed true during normal sign-in.
+      const back = node('button', 'Resume editing');
+      const finish = () => { channel.close(); back.remove(); };
+      back.onclick = () => { finish(); reject(Error('')); };
+      $('be-status').after(back);
+      channel.onmessage = ({data}) => {
+        channel.postMessage('received');
+        finish();
+        if (data?.entry && /^[0-9a-f-]{36}$/.test(data.entry)) resolve(data);
+        else reject(Error(''));
+      };
+      popup.location.replace(url.href);
+    });
   }
   function compose(id, text = '', editing = null, source, parts) {
     const shared = id === '_tcboard';
-    const dialog = $('board-editor');
-    $('board-heading').textContent = names.get(id).name;
-    $('board-help').textContent = shared ? 'Only the text below will be shared.' : 'Markdown';
-    $('board-error').textContent = '';
-    $('board-text').value = text;
-    const save = $('board-save');
-    const cancel = $('board-cancel');
-    cancel.textContent = 'Cancel';
-    save.textContent = shared ? 'Open team editor' : 'Save';
-    cancel.onclick = () => dialog.close();
-    let reference;
-    dialog.onclose = () => { $('board-text').value = ''; };
-    $('board-form').onsubmit = async e => {
-      e.preventDefault();
-      const value = $('board-text').value;
-      if (!value.trim()) return;
-      save.disabled = true;
-      try {
+    const title = editing?.teamTitle || '';
+    const board = names.get(id).name;
+    const revision = shared ? editing?.teamRevision : editing?.revision;
+    editBoardItem({
+      heading:board + (editing ? ' · Edit item' : ' · New item'),
+      audience:shared ? 'Visible to the team' : 'Private',
+      submit:shared ? (editing ? 'Review changes…' : 'Review & publish…') : 'Save',
+      title, showTitle:shared, revision,
+      content:editing?.titleAdded ? text.slice(title.length + 2) : text,
+      draftKey:[boards.dataset.user, id, editing?.id || source?.id || 'new', revision].join(':'),
+      preview:async value => (await saveNote({action:'preview', text:value})).html,
+      save:(draft, status) => shared ? reviewOnTeam(draft, editing, source, parts, status) :
+        saveNote({text:draft.content, id:editing?.id, revision}),
+      saved:result => {
         if (shared) {
-          const url = teamEditor();
-          const draft = new URLSearchParams({draft:value});
-          const token = reference || crypto.randomUUID();
-          if (source) draft.set('ref', token);
-          url.hash = draft.toString();
-          window.open(url.href, '_blank', 'noopener,noreferrer');
-          // Opening a tab is not a receipt. Keep the edited text until the
-          // user closes this dialog, even across a sign-in or blocked popup.
-          cancel.textContent = 'Close';
-          if (source && !reference) {
-            await saveNote({teamDraft:true, reference:token, origin:source.id, parts:parts.map(p => p.id)});
-            reference = token;
-          }
+          const href = new URL(boards.dataset.team);
+          href.pathname += '/' + result.entry;
+          href.search = '?board=tc';
+          boardResult(editing ? 'Changes saved' : 'Published to TC board', link('Open', href.href));
           return;
-        } else {
-          const result = await saveNote({text:value, id:editing?.id, revision:editing?.revision});
-          const target = address(result.id, '', [id], false, {pins:new Set()});
-          if (target === location.pathname + location.search) restore();
-          else navigate(target);
         }
-        dialog.close();
-      } catch (error) {
-        $('board-error').textContent = error.message;
-      } finally { save.disabled = false; }
-    };
-    dialog.showModal();
-    $('board-text').focus();
+        const target = address(result.id, '', [id], false, {pins:new Set()});
+        if (target === location.pathname + location.search) restore();
+        else navigate(target);
+      }
+    });
   }
   let sessionStates = new Map();
   function updateSessionStates(targets) {
@@ -958,7 +968,7 @@
     top.append(stamp);
     const source = parts.find(part => part.id === focus) || row;
     const which = parts.length > 1 ? (source === row ? 'first turn' : 'linked turn') : 'turn';
-    if (row.session === '_myboard') {
+    if (row.session === '_myboard' || row.teamTitle != null) {
       const edit = node('button', 'Edit');
       edit.onclick = () => compose(row.session, row.text, row);
       top.append(edit);
@@ -993,8 +1003,8 @@
     }
     if (!isBoard) top.append(copyButton('copy_scrollpoint', 'Copy a link to this point in Scroll with surrounding dialog',
       () => new URL(scrollpoint(), location.href).href));
-    if (source.href && row.session !== '_myboard') {
-      const entry = link(row.session === '_tcboard' ? 'Edit in TC ↗' : 'Entry ↗', source.href);
+    if (source.href && row.session !== '_myboard' && row.session !== '_tcboard') {
+      const entry = link('Entry ↗', source.href);
       entry.title = 'Open the entry for the ' + which + ' in a new tab';
       top.append(entry);
     }

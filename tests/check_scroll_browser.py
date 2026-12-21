@@ -27,7 +27,14 @@ def check():
         if url.path == '/scroll':
             route.fulfill(content_type='text/html', body=scroll.page(
                 feed='/feed', assets='/assets', home='/', title='TeamComms',
-                head_html='<meta name="scroll-board" content="/board" data-csrf="test" data-team="https://tc.test/board">'))
+                head_html="""<meta name="scroll-board" content="/board" data-csrf="test" data-team="https://tc.test/board">
+                <link rel="stylesheet" href="/assets/vendor/codemirror/5.65.18/codemirror.min.css">
+                <link rel="stylesheet" href="/assets/board-editor.css">
+                <script defer src="/assets/vendor/codemirror/5.65.18/codemirror.min.js"></script>
+                <script defer src="/assets/vendor/codemirror/5.65.18/mode/markdown/markdown.min.js"></script>
+                <script defer src="/assets/vendor/turndown-7.2.0.js"></script>
+                <script defer src="/assets/editor.js"></script>
+                <script defer src="/assets/board-editor.js"></script>"""))
         elif url.path == '/board':
             body = route.request.post_data_json
             assert route.request.headers['x-csrftoken'] == 'test'
@@ -39,7 +46,7 @@ def check():
                               speaker='Me', text=body['text'], origin=body.get('origin')))
             route.fulfill(json={'id':'note'})
         elif url.path.startswith('/assets/'):
-            route.fulfill(path=scroll.ROOT / 'assets' / Path(url.path).name)
+            route.fulfill(path=scroll.ROOT / url.path.lstrip('/'))
         elif url.path == '/feed':
             args = parse_qs(url.query)
             values = [r for r in turns+board if r['session'] in args.get('session', ['ops','analysis','_teamcomms'])
@@ -458,8 +465,9 @@ def check():
                           revision=1, speaker='A', text='Shared item', href='https://tc.test/entries/x',
                           boardUrl='https://tc.test/entries/x?board=tc', canDelete=False))
         page.goto('https://scroll.test/scroll?session=_tcboard&turn=shared')
-        expect(page.locator('a.new-note')).to_have_attribute('href', 'https://tc.test/board')
-        expect(page.locator('a.new-note')).to_have_attribute('target', '_blank')
+        page.click('button.new-note')
+        expect(page.locator('#board-editor .CodeMirror')).to_be_visible()
+        page.click('#board-cancel')
         page.click('#turn-shared .copy_link')
         assert page.evaluate('navigator.clipboard.readText()') == board[0]['boardUrl']
         page.click('#turn-shared .board-action')
