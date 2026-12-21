@@ -313,15 +313,22 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
         if (topic.parent) dialog.append(button('Make top-level topic', () =>
           moveTopic(topic, null)));
       }
-      if (!hasChildren && others.length) picker(others, 'Merge into', target => {
-        if (confirm('Move “' + topic.name + '” and its history into “' + topics.get(target).name + '”?'))
-          write('merge', {id:topic.id, target});
-      });
+      if (!hasChildren && others.length)
+        picker(others, 'Merge into', target => confirmMerge(topic, topics.get(target)));
       if (!hasChildren) dialog.append(button('Delete topic', () => confirmDelete(topic)));
     }
     dialog.append(error, button('Cancel', () => dialog.close()));
     dialog.showModal();
     input.focus();
+  }
+  function confirmMerge(source, destination) {
+    if (!confirm('Merge “' + source.name + '” into “' + destination.name + '”? ' +
+      'Its history and artifacts will move to “' + destination.name + '” and “' +
+      source.name + '” will no longer be a separate topic.')) return;
+    write('merge', {id:source.id, target:destination.id}, () => {
+      if (destination.parent) timeline?.expand(destination.parent);
+      reveal = destination.id;
+    });
   }
   function confirmDelete(t) {
     const parent = topics.get(t.parent);
@@ -354,11 +361,10 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     });
   }
   function dropOnTopic(target, destination) {
-    if (destination.parent) return;
     function allowed() {
       const item = topics.get(dragging);
       return item && !busy && item.id !== destination.id && item.parent !== destination.id &&
-        ![...topics.values()].some(t => t.parent === item.id);
+        (!destination.parent || item.parent) && ![...topics.values()].some(t => t.parent === item.id);
     }
     target.ondragover = event => {
       if (!allowed()) return;
@@ -379,12 +385,14 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
       event.preventDefault();
       const item = topics.get(dragging);
       dragging = '';
-      moveTopic(item, destination.id);
+      if (destination.parent) confirmMerge(item, destination);
+      else moveTopic(item, destination.id);
     };
   }
   function chip(t, selected) {
     const b = button(t.name, () => open(selected && !dataForTopic?.interval ? '' : t.id));
-    b.title = t.count + ' turns · ' + (t.auto ? 'Discovered' : 'Edited') + ' · Drag onto a turn to assign, or onto a top-level topic to move under it';
+    b.title = t.count + ' turns · ' + (t.auto ? 'Discovered' : 'Edited') + ' · Drag onto a turn to assign, or onto a top-level topic to move under it' +
+      (t.parent ? ' · Drop onto another subtopic to merge' : '');
     b.draggable = true;
     b.ondragstart = e => {
       dragging = t.id;
