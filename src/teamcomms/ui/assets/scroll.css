@@ -265,6 +265,20 @@ article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
 .time-controls button:first-child { padding-left: 0; border-color: transparent; background: transparent; color: var(--muted) }
 .time-hint { color: var(--link); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis }
 #topic-row .topic-lanes { display: block; max-height: min(90px, 13vh); overflow-x: hidden; overflow-y: auto }
+#topic-row .topic-lanes:has(.artifact-lane) { max-height: calc(min(90px, 13vh) + 18px) }
+.artifact-lane { position: sticky; top: 0; z-index: 2; background: #202328;
+  height: 18px; color: var(--mint); font-size: 11px }
+.artifact-lane > span { padding-left: 4px }
+.artifact-lane .artifact-marker { position: absolute; top: 50%; transform: translate(-50%,-50%);
+  text-align: center; font: bold 16px/18px monospace; color: var(--mint); background: #202328;
+  width: 18px; height: 18px; min-height: 0; padding: 0; border: none; border-radius: 3px }
+.artifact-lane .artifact-marker:is(:hover,:focus-visible) { background: #345249; text-decoration: none }
+.time-artifacts { position: fixed; inset: auto; margin: 0; padding: 4px 8px;
+  background: #20262d; color: inherit; border: 1px solid #596471; border-radius: 5px;
+  box-shadow: 0 4px 16px #0009; max-width: min(590px, 96vw); max-height: 42vh; overflow: auto }
+.time-artifacts > div { display: flex; align-items: baseline; gap: 10px; padding: 4px 0 }
+.time-artifacts time { white-space: nowrap; color: var(--muted); font-size: 11px }
+.time-artifacts a { overflow-wrap: anywhere }
 #topic-row .time-scale, #topic-row .time-lane { display: grid; grid-template-columns: var(--name-width) 1fr;
   align-items: center; gap: 6px; padding-right: 6px; overflow: visible }
 .time-scale { height: 14px; font-size: 10px; color: var(--muted) }

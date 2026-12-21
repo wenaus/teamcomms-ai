@@ -14,7 +14,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
   error.setAttribute('role', 'alert');
   let current = '', topics = new Map(), all = false, signature = '', dragging = '', busy = false;
   let listed = [], staged = null, activity = null;
-  const timeline = window.dialogTimeline?.({node, button, chip, go, readingTime});
+  const timeline = window.dialogTimeline?.({node, button, chip, go, readingTime, productLink});
   const sessionKey = () => {
     const p = new URLSearchParams(location.search);
     return JSON.stringify([...p.getAll('session'), ...p.getAll('pin')].sort());
@@ -215,7 +215,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
   return {
     timeline,
     name: id => topics.get(id)?.name,
-    editing: () => dialog.open || !!dragging,
+    editing: () => dialog.open || !!dragging || timeline?.browsing(),
     update(data, id) {
       if (!data) return;
       if (current !== id || data.interval?.first !== dataForTopic?.interval?.first)
