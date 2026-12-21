@@ -3,6 +3,7 @@
   const $ = id => document.getElementById(id);
   const main = document.querySelector('main');
   const feed = document.body.dataset.feed;
+  const privateConfig = document.querySelector('meta[name=scroll-compose]');
   const pageTitle = document.title;
   history.scrollRestoration = 'manual';
   let step = history.state?.scrollStep || 0, lastStep = step, saveTimer;
@@ -220,7 +221,7 @@
         } else if (pinned.has(id)) {
           navigate(address('', query, [...selected].filter(s => s !== id)));
         } else if (!selected.has(id) || selected.size > pinned.size + 1) {
-          if (pinned.size < 30) navigate(address('', query, [...pinned, id]));
+          navigate(address('', query, [...pinned, id]));
         }
         if (e.shiftKey) pin(id);
       };
@@ -251,7 +252,7 @@
     if (from) p.set('from', from);
     if (any && p.size && (q || save)) p.set('scope', 'any');
     if (q) p.set('q', q);
-    if (q || windowDays !== 1) p.set('days', windowDays);
+    if (windowDays !== null && (q || windowDays !== 1)) p.set('days', windowDays);
     if (turn) p.set('turn', turn);
     if (!distilled) p.set('view', 'all');
     if (expandAll) p.set('open', 'all');
@@ -270,6 +271,7 @@
     return location.pathname + (p.size ? '?' + p : '');
   }
   function searchDays(params) {
+    if (privateConfig && !params.has('days')) return null;
     const value = Number(params.get('days') ?? 1);
     return Number.isSafeInteger(value) && value >= 0 ? value : 1;
   }
@@ -281,7 +283,7 @@
     if (q) {
       const scope = params.get('scope') === 'any' ? 'Any' : sessions;
       const days = searchDays(params);
-      return scope + ' · “' + q + '” · ' + (days ? days + 'd' : 'all days');
+      return scope + ' · “' + q + '” · ' + (days === null ? 'selected range' : days ? days + 'd' : 'all days');
     }
     const turn = params.get('turn') || params.get('at');
     if (!turn) return sessions + ' · Live';
@@ -1108,7 +1110,7 @@
     }
     if (query && !watching) {
       params.set('q', query);
-      params.set('days', days);
+      if (days !== null) params.set('days', days);
     }
     return params;
   }
@@ -1121,7 +1123,13 @@
     const wholeBoard = poll && !watching && !before && rows.length <= 12 &&
       rows.some(r => r.role === 'note');
     const params = feedParams(tag, watching);
-    if (watching) {
+    const reconcile = privateConfig && poll && !watching && rows.length && rows.every(r => r.modified != null)
+      && ![...selected].some(id => names.get(id)?.kind === 'board');
+    if (reconcile) {
+      params.set('visible', JSON.stringify(Object.fromEntries(rows.map(r => [r.id, r.modified]))));
+      if (before) params.set('low', rows[0].time);
+      params.set('high', rows.at(-1).time);
+    } else if (watching) {
       // Keep new turns separate from a historical window or a search.
       if (watchFrom) params.set('after', watchFrom);
     } else if (dir === 'before') params.set('before', rows[0].id);
@@ -1139,7 +1147,9 @@
     try {
       let data = ready;
       if (!data) {
-        const res = await fetch(feed + '?' + params, {cache:'no-store', redirect:'error'});
+        const post = privateConfig && (reconcile || params.toString().length > 4000);
+        const res = await fetch(post ? feed : feed + '?' + params, {cache:'no-store', redirect:'error',
+          ...(post ? {method:'POST', body:params, headers:{'X-CSRFToken':privateConfig.dataset.csrf}} : {})});
         if (version !== epoch) return;
         if (res.status === 400 && poll && (tag || subject || rows.some(r => r.role === 'note' && r.id === params.get('after')))) {
           history.replaceState(history.state, '', address('', query));
@@ -1157,7 +1167,7 @@
       // The reader can move in either direction while a refresh is in flight.
       if (poll) syncFollow();
       $('error').hidden = true;
-      if (!data.restored) composer?.update(data.promptTargets, data.promptReceipt, data.sessions);
+      if (!data.restored) composer?.update(data.promptTargets, data.promptReceipt, data.sessions, data.queuedPrompts, data.health);
       topicData = data.topics;
       topicUI?.update(data.topics, subject);
       // A background check for newer dialog intentionally omits the search.
@@ -1167,7 +1177,18 @@
       }
       const seen = new Map(rows.map(r => [r.id, r]));
       let revised = false;
-      if (poll && !watching && !data.after) {
+      if (data.sync) {
+        for (const id of data.sync.drop) seen.delete(id);
+        revised = !!(data.sync.drop.length || data.turns.length);
+        for (const row of seen.values()) {
+          if (String(row.tags || []) !== String(data.sync.tags[row.id] || [])) {
+            row.tags = data.sync.tags[row.id] || [];
+            revised = true;
+          }
+        }
+        before = data.before;
+        after = data.after;
+      } else if (poll && !watching && !data.after) {
         const returned = new Set(data.turns.map(item => item.id));
         const cursor = rows.findIndex(r => r.id === params.get('after'));
         const removed = rows.slice(cursor + 1).filter(r => (tag || subject || r.role === 'note') && !returned.has(r.id));
@@ -1195,6 +1216,7 @@
           seen.get(item.id).boardLinks = item.boardLinks;
           revised = true;
         }
+        if (data.sync && old) Object.assign(old, prepare(item));
         if (item.revision && seen.has(item.id) && (seen.get(item.id).revision !== item.revision ||
             seen.get(item.id).canDelete !== item.canDelete)) {
           Object.assign(seen.get(item.id), prepare(item));
@@ -1203,7 +1225,7 @@
       }
       const incoming = data.turns.filter(r => !seen.has(r.id));
       if (poll && !watching && total !== null && data.total == null)
-        total += incoming.length;
+        total += incoming.length - (data.sync?.drop.length || 0);
       // A background activity poll omits the search. Keep its unrelated
       // sessions out of the visible search results.
       const choices = watching && query ? sessionChoices : data.sessionChoices || null;
@@ -1236,7 +1258,11 @@
       }
       const anchor = dir && capture();
       const batch = data.restored ? incoming : incoming.map(prepare);
-      if (dir === 'before') { rows.unshift(...batch); before = data.before; }
+      if (data.sync) {
+        for (const r of batch) seen.set(r.id, r);
+        rows = [...seen.values()].sort((a,b) => a.time-b.time || (a.id < b.id ? -1 : 1));
+        if (!follow) pending += batch.length;
+      } else if (dir === 'before') { rows.unshift(...batch); before = data.before; }
       else if (dir && rows.length) {
         if (poll) {
           const cursor = rows.findIndex(r => r.id === params.get('after'));
@@ -1319,7 +1345,8 @@
     latest = 0; watchFrom = ''; total = null;
     follow = !query && !focus && !reading;
     $('q').value = query;
-    $('days').value = days;
+    $('days').value = days ?? '';
+    if (privateConfig) { $('days').required = false; $('days').placeholder = '–'; }
     daysLabel();
     $('turns').replaceChildren();
     sessions(); artifacts();
@@ -1438,7 +1465,7 @@
     if (any === searchAny) return;
     if (query) {
       if ($('search').reportValidity())
-        navigate(address('', $('q').value.trim(), selected, false, {windowDays:$('days').valueAsNumber, any}));
+        navigate(address('', $('q').value.trim(), selected, false, {windowDays:$('days').value === '' ? null : $('days').valueAsNumber, any}));
     } else {
       searchAny = any;
       searchScope();
@@ -1449,18 +1476,18 @@
   $('search-any').onclick = () => setScope(true);
   function daysLabel() {
     const value = $('days').valueAsNumber;
-    $('days-back').hidden = value === 0;
-    $('days-label').textContent = value === 1 ? 'day' : value === 0 ? 'all days' : 'days';
+    $('days-back').hidden = value === 0 || Number.isNaN(value);
+    $('days-label').textContent = Number.isNaN(value) ? 'range' : value === 1 ? 'day' : value === 0 ? 'all days' : 'days';
   }
   $('days').oninput = daysLabel;
   $('days').onchange = () => {
     if (!$('days').validity.valid || query) return;
-    days = $('days').valueAsNumber;
+    days = $('days').value === '' ? null : $('days').valueAsNumber;
     remember();
   };
   $('search').onsubmit = e => {
     e.preventDefault();
-    navigate(address('', $('q').value.trim(), selected, false, {windowDays:$('days').valueAsNumber}));
+    navigate(address('', $('q').value.trim(), selected, false, {windowDays:$('days').value === '' ? null : $('days').valueAsNumber}));
   };
   $('clear').onclick = () => {
     $('q').value = '';

@@ -244,7 +244,6 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
       const notes = node('textarea');
       notes.placeholder = 'State, checks, open issues and where to resume';
       notes.setAttribute('aria-label', 'Handoff notes');
-      notes.maxLength = 12000;
       notes.value = row.handoff || '';
       const panel = node('div', undefined, 'handoff-editor');
       panel.hidden = true;

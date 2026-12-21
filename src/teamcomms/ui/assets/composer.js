@@ -53,28 +53,136 @@ window.scrollComposer = function ({refresh, resize}) {
   const states = {
     pending:'Waiting for receiver', uncertain:'Delivery unconfirmed', written_to_transport:'Sent to socket',
     accepted_by_client:'Accepted by client', queued_in_client:'Queued in client',
-    acknowledged:'Acknowledged', expired:'Expired before delivery', failed:'Delivery failed',
+    acknowledged:'Acknowledged', cancelled:'Cancelled', failed:'Delivery failed',
   };
   function receipt(row) {
     if (!last || row?.id !== last.id || row.state === last.state) return;
     last.state = row.state;
-    const bad = ['failed','expired','uncertain'].includes(row.state);
+    const bad = ['failed','cancelled','uncertain'].includes(row.state);
     report((states[row.state] || 'Unknown state') + ' · ' + last.label + ' · ', bad);
     const link = document.createElement('a');
     link.href = '?turn=' + encodeURIComponent(row.id);
     link.textContent = 'View prompt';
     status.append(link);
+    if (row.state === 'pending') {
+      const b = document.createElement('button');
+      b.textContent = 'Cancel delivery';
+      b.onclick = () => cancelPrompt(row, b);
+      status.append(' ', b);
+    }
   }
+  const health = document.createElement('button');
+  health.type = 'button';
+  health.textContent = 'Health';
+  health.title = 'Recording, delivery and curation';
+  $('refresh').after(health);
+  const panel = document.createElement('dialog');
+  panel.className = 'scroll-health';
+  panel.setAttribute('aria-label', 'Recording and curation');
+  document.body.append(panel);
+  let queue = [], lastHealth;
+  const date = stamp => stamp ? new Date(stamp*1000).toLocaleString() : '—';
+  function indicator() {
+    const count = queue.length;
+    health.textContent = (lastHealth?.warning ? '⚠ ' : '') + 'Health' + (count ? ' · ' + count + ' queued' : '');
+    health.classList.toggle('warning', !!lastHealth?.warning);
+  }
+  function section(tag, label) {
+    const el = document.createElement(tag);
+    el.textContent = label;
+    panel.append(el);
+    return el;
+  }
+  function table(head, records) {
+    const el = section('table', '');
+    for (const [i, values] of [head, ...records].entries()) {
+      const tr = el.insertRow();
+      for (const v of values) {
+        const td = document.createElement(i ? 'td' : 'th');
+        td.textContent = v;
+        tr.append(td);
+      }
+    }
+  }
+  async function cancelPrompt(item, button) {
+    button.disabled = true;
+    try {
+      const res = await fetch(config.content, {method:'POST', redirect:'error',
+        headers:{'Content-Type':'application/json', 'X-CSRFToken':config.dataset.csrf},
+        body:JSON.stringify({cancel:item.id})});
+      if (!res.ok) throw new Error();
+      const result = await res.json();
+      receipt(result);
+      button.textContent = result.state === 'cancelled' ? 'Cancelled' : 'Already claimed';
+      queue = queue.filter(p => p.id !== item.id);
+      indicator();
+    } catch {
+      button.textContent = 'Cancellation unconfirmed · Retry';
+      button.disabled = false;
+    }
+  }
+  function showHealth(h) {
+    panel.replaceChildren();
+    section('button', 'Close').onclick = () => panel.close();
+    if (queue.length) section('h3', 'Queued prompts');
+    for (const p of queue) {
+      const row = section('p', p.session + ' · ' + p.host + (p.live ? ' ' : ' · unreachable '));
+      const a = document.createElement('a');
+      a.href = '?turn=' + encodeURIComponent(p.id);
+      a.textContent = 'View prompt';
+      const b = document.createElement('button');
+      b.textContent = 'Cancel delivery';
+      b.onclick = () => cancelPrompt(p,b);
+      row.append(a,' ',b);
+    }
+    if (!h) return section('p','Health data unavailable.');
+    section('h3','Recording');
+    table(['Host','Last check','Pending','Oldest pending','Errors','Rejected'], h.hosts.map(r =>
+      [r.host,date(r.seen),r.pending,date(r.oldest),r.errors,r.rejected]));
+    section('h3','Curation · last run ' + date(h.last));
+    const q = h.queue, u = h.usage;
+    section('p', q.pending + ' pending · oldest ' + date(q.oldest) + ' · ' + q.partial + ' partial · ' + q.failed + ' failed');
+    section('p', 'Last 24h · ' + u.exchanges + ' reviewed · ' + u.calls + ' calls · ' + u.failures + ' errors · ' + u.retries + ' retries');
+    section('p', u.input_tokens + ' input + ' + u.cached_tokens + ' cached · ' + u.output_tokens + ' output tokens');
+    const pricing = section('a','Estimated USD ' + u.low.toFixed(4) + '–' + (2*u.low).toFixed(4) + ' · Flash list prices for reported usage');
+    pricing.href = 'https://api-docs.deepseek.com/quick_start/pricing/';
+    pricing.target = '_blank';
+    pricing.rel = 'noreferrer';
+    section('h3','Last recorded dialog');
+    table(['Session','Host','Dialog time','Last write'], h.sessions.map(s => [s.name,s.host,date(s.last),date(s.arrival)]));
+  }
+  async function checkHealth(detail = false) {
+    try {
+      const res = await fetch(config.dataset.health + (detail ? '?detail=1' : ''), {cache:'no-store',redirect:'error'});
+      if (!res.ok) throw new Error();
+      lastHealth = await res.json();
+      if (detail) showHealth(lastHealth);
+    } catch {
+      lastHealth = {warning:true};
+      if (detail) showHealth(null);
+    }
+    indicator();
+  }
+  health.onclick = () => {
+    panel.replaceChildren();
+    section('p','Checking…');
+    panel.showModal();
+    checkHealth(true);
+  };
+  if (config.dataset.health) {
+    checkHealth();
+    setInterval(() => { if (!document.hidden) checkHealth(); }, 60000);
+  } else health.hidden = true;
   function controls() {
     const chosen = choices.find(s => s.id === target);
     const value = chosen ? chosen.state || 'unknown' : 'offline';
-    const activityLabel = {active:'Working', idle:'Idle', offline:'Offline'}[value] || 'State unknown';
+    const activityLabel = {active:'Working', idle:'Idle', offline:'Unreachable', unresponsive:'Unresponsive'}[value] || 'State unknown';
     const summary = target ? (chosen?.name || label) + ' · ' + activityLabel : '';
     state.hidden = !summary;
     state.dataset.state = value;
     state.title = 'Last reported session activity. Updates can take about 15 seconds.';
     if (state.textContent !== summary) state.textContent = summary;
-    send.disabled = pending || !chosen || !field.value.trim();
+    send.disabled = pending || !chosen || chosen.state === 'unresponsive' || !field.value.trim();
     picker.disabled = pending;
     field.readOnly = pending;
     const hint = !chosen ? 'Choose a live session' : chosen.delivery === 'codex_app_server'
@@ -213,6 +321,7 @@ window.scrollComposer = function ({refresh, resize}) {
         headers:{'Content-Type':'application/json', 'X-CSRFToken':config.dataset.csrf},
         body:JSON.stringify({target, text:field.value, request}), signal:AbortSignal.timeout(25000),
       });
+      if (response.status === 413) return report('The server cannot accept a request this large. Draft retained.', true);
       if (response.status === 403) return report('Sign in again and reload to send. Draft retained.', true);
       const result = await response.json();
       if (!response.ok) return report(result.error || 'Could not send. Draft retained.', true);
@@ -233,7 +342,7 @@ window.scrollComposer = function ({refresh, resize}) {
   };
   $('composer').hidden = false;
   return {
-    receipt: () => last && !['acknowledged','failed','expired'].includes(last.state) ? last.id : '',
+    receipt: () => last && !['acknowledged','failed','cancelled'].includes(last.state) ? last.id : '',
     scope(ids) {
       const next = ids.length === 1 ? ids[0] : '';
       if (next !== scope && !field.value && !pending) manual = false;
@@ -252,7 +361,9 @@ window.scrollComposer = function ({refresh, resize}) {
       scope = next;
       populate();
     },
-    update(targets, result, sessions) {
+    update(targets, result, sessions, queued) {
+      queue = queued || [];
+      indicator();
       activity = sessions || {};
       choices = targets || [];
       populate();

@@ -34,7 +34,7 @@ def page(*, feed, assets, title, home=None, head_html='', navigation_html=''):
 def filters(params):
     sessions = params.getlist('session')
     q = params.get('q', '').strip()
-    if len(q) > 240 or len(sessions) > 30 or any(len(s) > 200 for s in sessions):
+    if any(len(s) > 200 for s in sessions):
         raise ValueError('Invalid search or session selection')
     return sessions, q
 

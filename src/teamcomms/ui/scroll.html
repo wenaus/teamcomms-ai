@@ -21,7 +21,7 @@ __NAV__
         <button id="forward" aria-label="Forward" title="Forward · hold for history" aria-controls="history-list" aria-expanded="false" disabled><span>Forward </span>→</button>
       </div>
       <form id="search" role="search">
-        <input type="search" name="q" maxlength="240" id="q" placeholder="Search in dialog" aria-label="Search in dialog" autocomplete="off">
+        <input type="search" name="q" id="q" placeholder="Search in dialog" aria-label="Search in dialog" autocomplete="off">
         <div id="search-window">
           <div id="scope" role="group" aria-label="Search sessions" hidden>
             <span>in</span>
@@ -75,7 +75,7 @@ __NAV__
   <form id="board-form">
     <strong id="board-heading"></strong>
     <span id="board-help"></span>
-    <textarea id="board-text" required maxlength="40000" aria-label="Board item in Markdown"></textarea>
+    <textarea id="board-text" required aria-label="Board item in Markdown"></textarea>
     <div id="board-error" role="alert"></div>
     <button type="submit" id="board-save">Save</button><button type="button" id="board-cancel">Cancel</button>
   </form>
