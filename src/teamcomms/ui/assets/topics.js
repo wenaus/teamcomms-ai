@@ -167,7 +167,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
       if (action === 'create' && fields.parent) open(data.id);
       else if (action === 'merge' && current === fields.id) open(data.id);
       else if (action === 'discard' && current === fields.id) open('');
-      else reload(action === 'remove' && current === fields.id);
+      else reload(action === 'tag' || (action === 'remove' && current === fields.id));
     } catch (e) {
       const message = e.message || 'Could not update topics.';
       if (dialog.open) error.textContent = message;
@@ -188,6 +188,31 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     error.textContent = '';
     dialog.replaceChildren(title);
     if (row) {
+      const tags = node('div', undefined, 'tag-choices');
+      const notes = node('textarea');
+      notes.placeholder = 'State, checks, open issues and where to resume';
+      notes.setAttribute('aria-label', 'Handoff notes');
+      notes.maxLength = 12000;
+      notes.value = row.handoff || '';
+      const panel = node('div', undefined, 'handoff-editor');
+      panel.hidden = true;
+      const save = button('Save notes', () =>
+        write('tag', {turn:row.id, tag:'Handoff', enabled:true, notes:notes.value}));
+      panel.append(notes, save);
+      if (row.handoff) panel.append(button('Remove tag', () =>
+        write('tag', {turn:row.id, tag:'Handoff', enabled:false})));
+      for (const tag of ['Status', 'Design', 'Idea', 'Decision', 'Guidance', 'Handoff']) {
+        const enabled = !!row.tags?.includes(tag);
+        const pill = button(tag, () => {
+          if (tag === 'Handoff') {
+            panel.hidden = !panel.hidden;
+            if (!panel.hidden) notes.focus();
+          } else write('tag', {turn:row.id, tag, enabled:!enabled});
+        });
+        pill.setAttribute('aria-pressed', enabled);
+        tags.append(pill);
+      }
+      dialog.append(tags, panel);
       for (const item of row.subjects || []) {
         const t = topics.get(item.id);
         if (!t) continue;
@@ -332,7 +357,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
         dialog.append(button('Cancel', () => dialog.close()));
         dialog.showModal();
       }
-      const edit = button('+', () => choose(turn => editor({row:turn})), 'Assign or correct topics');
+      const edit = button('+', () => choose(turn => editor({row:turn})), 'Edit topics, tags and handoff notes');
       edit.setAttribute('aria-label', edit.title);
       top.append(edit);
       for (const item of row.subjects || []) {

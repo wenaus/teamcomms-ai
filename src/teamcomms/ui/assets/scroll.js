@@ -94,6 +94,29 @@
     report(message) { $('error').textContent = message; $('error').hidden = false; }
   });
   const timeline = topicUI?.timeline || window.dialogTimeline?.({node, go});
+  let tag = '';
+  const tagLine = node('div');
+  tagLine.id = 'tag-line';
+  tagLine.hidden = true;
+  $('bands').append(tagLine);
+  function filterTag(value) {
+    // Keep the whole selection, including a named interval, but page from
+    // the latest match rather than a cursor that may not have this tag.
+    const p = new URLSearchParams(address('', query, selected, true).split('?')[1] || '');
+    for (const k of ['at', 'offset', 'match', 'turn']) p.delete(k);
+    if (value) p.set('tag', value); else p.delete('tag');
+    navigate(location.pathname + (p.size ? '?' + p : ''));
+  }
+  function showTag(value) {
+    tag = value;
+    tagLine.hidden = !tag;
+    if (!tag) return;
+    const clear = node('button', 'Clear');
+    clear.title = 'Clear the tag filter';
+    clear.onclick = () => filterTag('');
+    tagLine.replaceChildren(node('span', 'Tag'), node('strong', tag), clear);
+  }
+  const openedNotes = new Set();
   function reportMissingTopic() {
     const clear = node('button', 'Show all dialog');
     clear.onclick = () => navigate(address('', '', [], false, {topic:''}));
@@ -142,6 +165,8 @@
     const p = new URLSearchParams();
     timeline?.parameters(p, save);
     const topic = options.topic ?? subject;
+    if (tag && ![...sessions].some(s => ['board', 'teamcomms'].includes(names.get(s)?.kind)))
+      p.set('tag', tag);
     if (topic && ![...sessions].some(s => ['board', 'teamcomms'].includes(names.get(s)?.kind)))
       p.set('topic', topic);
     for (const s of sessions) p.append(pins.has(s) ? 'pin' : 'session', s);
@@ -656,7 +681,7 @@
       /^(?:I[’']m )?(?:checking|inspecting|verifying|testing|running|deploying)\b/i.test(text);
   }
   function fold(r) {
-    if (!distilled || query || r.id === focus || timeline?.boundary(r.id)) return false;
+    if (!distilled || query || r.tags?.length || r.id === focus || timeline?.boundary(r.id)) return false;
     // In an explicitly selected TeamComms stream, AI messages are part of the conversation.
     if (selected.has(r.session) && names.get(r.session)?.kind === 'teamcomms') return false;
     if (['user','human','gap'].includes(r.role)) return false;
@@ -675,6 +700,7 @@
   }
   function joins(previous, next) {
     return distilled && !query && next && ['user', 'human'].includes(previous.role)
+      && !previous.tags?.length && !next.tags?.length
       && !timeline?.boundary(previous.id) && !timeline?.boundary(next.id)
       && previous.topicEligible === next.topicEligible
       && JSON.stringify(previous.subjects) === JSON.stringify(next.subjects)
@@ -817,8 +843,25 @@
       target.onclick = () => navigate(address(key, '', [board], false, {pins:new Set()}));
       top.append(target);
     }
+    for (const label of row.tags || []) {
+      const pill = node('button', label, 'turn-tag');
+      pill.title = 'Filter this view by ' + label;
+      pill.setAttribute('aria-pressed', label === tag);
+      pill.onclick = () => filterTag(label);
+      top.append(pill);
+    }
     const body = node('div');
     article.append(top, body);
+    if (row.handoff) {
+      const notes = node('details', undefined, 'handoff');
+      notes.open = openedNotes.has(row.id);
+      notes.append(node('summary', 'Handoff notes'), node('div', row.handoff));
+      notes.ontoggle = () => {
+        if (notes.open) openedNotes.add(row.id); else openedNotes.delete(row.id);
+      };
+      notes.onclick = e => e.stopPropagation();
+      article.append(notes);
+    }
     function layout() {
       const open = expandAll !== parts.some(part => exceptions.has(part.id));
       toggle.textContent = open ? '▾' : '▸';
@@ -957,6 +1000,7 @@
       rows.some(r => r.role === 'note');
     const params = new URLSearchParams();
     if (subject) params.set('topic', subject);
+    if (tag) params.set('tag', tag);
     timeline?.parameters(params, true, true);
     if (!query || !searchAny || watching) {
       for (const s of selected) params.append('session', s);
@@ -983,7 +1027,7 @@
     try {
       const res = await fetch(feed + '?' + params, {cache:'no-store', redirect:'error'});
       if (version !== epoch) return;
-      if (res.status === 400 && poll && (subject || rows.some(r => r.role === 'note' && r.id === params.get('after')))) {
+      if (res.status === 400 && poll && (tag || subject || rows.some(r => r.role === 'note' && r.id === params.get('after')))) {
         history.replaceState(history.state, '', address('', query));
         restore();
         return;
@@ -1004,7 +1048,7 @@
       if (poll && !watching && !data.after) {
         const returned = new Set(data.turns.map(item => item.id));
         const cursor = rows.findIndex(r => r.id === params.get('after'));
-        const removed = rows.slice(cursor + 1).filter(r => (subject || r.role === 'note') && !returned.has(r.id));
+        const removed = rows.slice(cursor + 1).filter(r => (tag || subject || r.role === 'note') && !returned.has(r.id));
         if (removed.length) {
           revised = true;
           for (const row of removed) exceptions.delete(row.id);
@@ -1015,6 +1059,12 @@
         }
       }
       for (const item of data.turns) {
+        const old = seen.get(item.id);
+        if (old && (String(old.tags) !== String(item.tags) || old.handoff !== item.handoff)) {
+          old.tags = item.tags;
+          old.handoff = item.handoff;
+          revised = true;
+        }
         if (seen.has(item.id) && JSON.stringify(item.subjects) !== JSON.stringify(seen.get(item.id).subjects)) {
           seen.get(item.id).subjects = item.subjects;
           revised = true;
@@ -1110,6 +1160,7 @@
     lastStep = Math.max(step, lastStep);
     const p = new URLSearchParams(location.search);
     topicUI?.reset();
+    showTag(topicUI && p.get('tag') || '');
     timeline?.restore(p);
     $('sources').hidden = true;
     subject = topicUI && p.get('topic') || '';
