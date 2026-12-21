@@ -1,6 +1,6 @@
 'use strict';
 // Loaded only by hosts that offer personal topics. All labels are plain text.
-window.scrollTopics = function ({node, link, open, go, readingTime, reload, report, resized}) {
+window.scrollTopics = function ({node, link, open, go, readingTime, reload, report, resized, refreshLinks}) {
   const config = document.querySelector('meta[name="scroll-topics"]');
   const band = node('div', undefined, 'band');
   band.id = 'topic-row';
@@ -25,31 +25,36 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
   document.getElementById('bands').append(summary);
   const sources = document.getElementById('sources');
   const list = document.getElementById('links');
-  let display = 'artifacts', dataForTopic = null;
-  const toggle = button('Artifacts', toggleDetails);
-  const plotToggle = button('Artifacts', toggleDetails);
+  let display = '', detailed = false, scope = null, dataForTopic = null;
+  const toggle = button('Artifacts', () => setDisplay(display, !detailed));
+  const plotToggle = button('Artifacts', () => {
+    // A saved interval has the full overview plot above a narrower digest.
+    const mode = !dataForTopic || dataForTopic.interval ? 'overview' : 'artifacts';
+    if (display !== mode) setDisplay(mode);
+    else if (!detailed) setDisplay(mode, true);
+    else setDisplay('');
+  });
   function artifactLabel(title) {
-    if (!dataForTopic?.artifacts.length || dataForTopic.interval) return null;
     plotToggle.textContent = title;
     return plotToggle;
   }
-  function toggleDetails() {
-    const expand = !sources.classList.contains('artifact-details');
-    if (display !== 'artifacts') {
-      display = 'artifacts';
-      titleLine();
-      showReferences();
-    }
-    setDetails(expand);
+  function setDisplay(mode, expand = false) {
+    display = mode;
+    detailed = expand;
+    titleLine();
+    refreshLinks();
     resized();
   }
-  function setDetails(expanded) {
-    sources.classList.toggle('artifact-details', expanded);
-    for (const b of [toggle, plotToggle]) {
-      b.setAttribute('aria-controls', 'links');
-      b.setAttribute('aria-expanded', expanded);
-      b.title = expanded ? 'Show compact artifacts' : 'Show one artifact per row with its source and discussion';
-    }
+  function updateLabels() {
+    const showing = display === 'overview' || display === 'artifacts';
+    sources.classList.toggle('artifact-details', showing && detailed);
+    toggle.setAttribute('aria-controls', 'links');
+    toggle.setAttribute('aria-expanded', detailed);
+    toggle.title = detailed ? 'Show compact artifacts' : 'Show one artifact per row with its source and discussion';
+    plotToggle.setAttribute('aria-controls', 'links');
+    const plotted = display === (dataForTopic && !dataForTopic.interval ? 'artifacts' : 'overview');
+    plotToggle.setAttribute('aria-expanded', plotted);
+    plotToggle.title = !plotted ? 'Show compact artifacts' : detailed ? 'Hide artifacts' : 'Show artifact details';
   }
   const when = new Intl.DateTimeFormat('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
   function productLink(url, title) {
@@ -62,7 +67,8 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     } catch { return null; }
   }
   function showReferences() {
-    if (!dataForTopic) return;
+    if (!activity && !dataForTopic) return;
+    const overview = display === 'overview';
     const fragment = document.createDocumentFragment();
     const raw = display === 'links';
     if (raw) {
@@ -71,7 +77,8 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
         if (a) fragment.append(a);
       }
     } else if (display) {
-      for (const ref of dataForTopic.artifacts) {
+      const refs = overview ? [...activity.timeline.artifacts].reverse() : dataForTopic.artifacts;
+      for (const ref of refs) {
         const a = productLink(ref.url, ref.title);
         if (!a) continue;
         const group = node('span', undefined, 'product');
@@ -80,7 +87,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
         const source = link('↩', origin.href);
         source.title = 'Open the source conversation';
         source.setAttribute('aria-label', source.title + ' · ' + ref.title);
-        const context = node('span', (ref.intervals || []).join(' · '), 'artifact-context');
+        const context = node('span', [...(ref.topics || []), ...(ref.intervals || [])].join(' · '), 'artifact-context');
         const host = node('span', new URL(a.href).hostname, 'artifact-host');
         const session = node('span', ref.session || '', 'artifact-session');
         const time = node('time');
@@ -105,7 +112,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
       label.removeAttribute('title');
       if (!label.contains(toggle)) label.replaceChildren(toggle);
     }
-    setDetails(display === 'artifacts' && toggle.getAttribute('aria-expanded') === 'true');
+    updateLabels();
   }
   function titleLine() {
     const t = topics.get(current);
@@ -132,9 +139,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     for (const [mode, label, n] of [['artifacts', 'Artifacts', dataForTopic.artifacts.length],
         ['links', 'All links', Object.keys(dataForTopic.links).length]]) {
       const b = button(label + ' (' + n + ')', () => {
-        display = display === mode ? '' : mode;
-        titleLine();
-        showReferences();
+        setDisplay(display === mode ? '' : mode);
       });
       b.disabled = !n;
       b.title = (mode === display ? 'Hide ' : 'Show ') + label.toLowerCase();
@@ -313,8 +318,12 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     editing: () => dialog.open || !!dragging || timeline?.browsing(),
     update(data, id) {
       if (!data) return;
-      if (!dataForTopic || current !== id || data.interval?.first !== dataForTopic?.interval?.first)
-        display = data.interval ? '' : 'artifacts';
+      const view = JSON.stringify([id, data.interval?.first]);
+      if (scope !== view) {
+        scope = view;
+        display = id && !data.interval ? 'artifacts' : '';
+        detailed = false;
+      }
       const next = JSON.stringify([id, data]);
       if (next === signature || dragging) return;
       signature = next;
@@ -331,14 +340,19 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
       } else staged = null;
       draw();
       titleLine();
-      showReferences();
+      refreshLinks();
     },
     reset() {
       sources.classList.remove('artifact-details');
       band.hidden = true;
       summary.hidden = true;
       dataForTopic = null;
+      activity = null;
       signature = '';
+    },
+    overview(distilled) {
+      updateLabels();
+      return activity?.timeline.artifacts?.length && (distilled || display === 'overview');
     },
     showReferences,
     decorate(article, top, parts) {

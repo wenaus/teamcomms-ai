@@ -82,6 +82,7 @@
   }
   const topicUI = window.scrollTopics?.({
     node, link, go, readingTime,
+    refreshLinks: artifacts,
     resized() { if (follow) tail(); },
     open: id => {
       const streams = [...selected].filter(s => !['board', 'teamcomms'].includes(names.get(s)?.kind));
@@ -659,7 +660,8 @@
     return content;
   }
   function artifacts() {
-    if (subject) return topicUI.showReferences();
+    if (subject || topicUI?.overview(distilled)) return topicUI.showReferences();
+    $('sources').classList.remove('artifact-details');
     const found = new Map();
     for (let i = rows.length - 1; i >= 0; --i) {
       const row = rows[i];
