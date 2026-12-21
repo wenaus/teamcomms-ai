@@ -229,3 +229,29 @@ def artifacts(text, titles):
         title = titles.get(url) or label or tail or parsed.hostname
         found[url] = str(title)[:120]
     return found
+
+
+def timeline(rows, gap=20 * 60):
+    """Group chronological (turn, timestamp, topic) triples into activity spans.
+
+    Each topic has its own clock. Other topics on the same turns travel with
+    the span, without crediting unrelated simultaneous work in other sessions.
+    """
+    subjects = defaultdict(list)
+    stamps = {}
+    for turn, stamp, topic in rows:
+        subjects[turn].append(str(topic))
+        stamps[turn] = stamp
+    lanes = defaultdict(list)
+    for turn, names in subjects.items():
+        stamp = stamps[turn]
+        for name in names:
+            lane = lanes[name]
+            if not lane or stamp - lane[-1]['end'] > gap:
+                lane.append(dict(first=turn, start=stamp, count=0, topics=[name]))
+            span = lane[-1]
+            span.update(last=turn, end=stamp, count=span['count'] + 1)
+            for other in names:
+                if other not in span['topics']:
+                    span['topics'].append(other)
+    return dict(lanes)

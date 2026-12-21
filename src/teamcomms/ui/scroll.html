@@ -6,6 +6,7 @@
 <title>Scroll · __TITLE__</title>
 __HEAD__
 <link rel="stylesheet" href="__ASSETS__/scroll.css">
+<script defer src="__ASSETS__/timeline.js"></script>
 <script defer src="__ASSETS__/scroll.js"></script>
 </head>
 <body data-feed="__FEED__">
@@ -41,12 +42,12 @@ __NAV__
         <button id="previous-match" aria-label="Older match" title="Older match">↑</button>
         <button id="next-match" aria-label="Newer match" title="Newer match">↓</button>
       </div>
-      <button id="collapse" aria-controls="turns" aria-expanded="false">Expand all</button>
-      <button id="copy-all" title="Copy all loaded dialog as Markdown, including full previews and excluding hidden turns" disabled>Copy all</button>
+      <button id="collapse" aria-controls="turns" aria-expanded="false">Expand</button>
+      <button id="copy-all" title="Copy loaded dialog as Markdown, including full previews and excluding hidden turns" disabled>Copy</button>
     </div>
     <div class="actions">
       <button id="distilled" aria-pressed="true" title="Toggle folding of commentary and routine records">Distilled</button>
-      <button id="live" title="Go to the latest turns"><span id="live-label">Live</span><span id="pending"></span></button>
+      <button id="live" title="Choose dialog time range" aria-haspopup="dialog"><span id="live-label">Live</span><span id="pending"></span></button>
       <button id="resume" hidden>Back to results</button>
       <span id="count" role="status"></span>
     </div>
@@ -76,6 +77,21 @@ __NAV__
     <textarea id="board-text" required maxlength="40000" aria-label="Board item in Markdown"></textarea>
     <div id="board-error" role="alert"></div>
     <button type="submit" id="board-save">Save</button><button type="button" id="board-cancel">Cancel</button>
+  </form>
+</dialog>
+<dialog id="time-picker" aria-labelledby="time-heading">
+  <form id="time-form">
+    <strong id="time-heading">Dialog interval</strong>
+    <div id="time-presets"></div>
+    <label>Start <input type="datetime-local" id="time-from" required></label>
+    <input type="range" id="time-start-slider" step="60" aria-label="Start time">
+    <label>End <input type="datetime-local" id="time-to" required></label>
+    <input type="range" id="time-end-slider" step="60" aria-label="End time">
+    <div class="time-actions">
+      <button type="button" id="time-live">Live</button>
+      <button type="button" id="time-close">Cancel</button>
+      <button type="submit">Show interval</button>
+    </div>
   </form>
 </dialog>
 <main tabindex="0" aria-label="Dialog history">

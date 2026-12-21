@@ -1,5 +1,5 @@
 """Read-only dialog scroll. Hosts supply an authorized queryset and row format."""
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as tz
 from html import escape
 from pathlib import Path
 
@@ -41,6 +41,8 @@ def filters(params):
 
 def search_since(params):
     """Rolling search window in 24-hour days. Zero searches all history."""
+    if params.get('start'):
+        return None
     value = params.get('days', '1')
     if not value.isdecimal():
         raise ValueError('Days back must be a nonnegative integer')
@@ -51,8 +53,27 @@ def search_since(params):
         raise ValueError('Days back is out of range') from exc
 
 
+def time_bounds(params):
+    """Explicit ranges use Unix seconds and an exclusive end."""
+    if not params.get('start'):
+        return None
+    start, end = int(params['start']), int(params.get('until') or 0)
+    if not 0 < start < end <= 4102444800:
+        raise ValueError('Invalid dialog interval')
+    return start, end
+
+
 def window(rows, params, *, timestamp=None, additional=None):
     """Page by source ID, or (turn time, ID). Never seek via an unfiltered row."""
+    if bounds := time_bounds(params):
+        low, high = bounds
+        if not timestamp:
+            low, high = (datetime.fromtimestamp(t, tz.utc) for t in bounds)
+        field = timestamp or 'occurred_at'
+        match = Q(**{field + '__gte': low, field + '__lt': high})
+        rows = rows.filter(match)
+        if additional is not None:
+            additional = additional.filter(match)
     cursors = [(k, params[k]) for k in ('before', 'after', 'turn') if params.get(k)]
     if len(cursors) > 1:
         raise ValueError('Choose a single cursor')

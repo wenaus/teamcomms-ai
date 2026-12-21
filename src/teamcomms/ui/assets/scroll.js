@@ -38,6 +38,7 @@
   let rows = [], selected = new Set(), names = new Map(), unfolded = new Set();
   let pinned = new Set();
   const sessionButtons = new Map();
+  let sessionChoices = null;
   const markdown = new WeakMap();
   const shownCards = ':scope > article, :scope > details[open] > article';
   let expandAll = false, exceptions = new Set();
@@ -62,8 +63,24 @@
     return a;
   };
   let subject = '';
+  function go({topic, first, turn, hours, start, until}) {
+    const target = new URL(first ? address(turn, '', selected, false, {topic}) :
+      address('', start ? query : ''), location.href);
+    const p = target.searchParams;
+    p.delete('interval');
+    if (!first) {
+      p.delete('start');
+      p.delete('hours');
+    }
+    p.delete('until');
+    if (hours) p.set('hours', hours);
+    if (start) p.set('start', start);
+    if (until) p.set('until', until);
+    if (first) p.set('interval', first);
+    navigate(target.pathname + (p.size ? '?' + p : ''));
+  }
   const topicUI = window.scrollTopics?.({
-    node, link,
+    node, link, go,
     open: id => navigate(address('', '', id ? [] : selected, false, {topic:id})),
     reload(reset) {
       if (reset) history.replaceState(history.state, '', address('', query));
@@ -72,6 +89,7 @@
     },
     report(message) { $('error').textContent = message; $('error').hidden = false; }
   });
+  const timeline = topicUI?.timeline || window.dialogTimeline?.({node, go});
   function reportMissingTopic() {
     const clear = node('button', 'Show all dialog');
     clear.onclick = () => navigate(address('', '', [], false, {topic:''}));
@@ -118,6 +136,7 @@
   function address(turn = '', q = '', sessions = selected, save = false, options = {}) {
     const {windowDays = days, any = searchAny, from = save ? returnTo : '', pins = pinned} = options;
     const p = new URLSearchParams();
+    timeline?.parameters(p, save);
     const topic = options.topic ?? subject;
     if (topic && ![...sessions].some(s => ['board', 'teamcomms'].includes(names.get(s)?.kind)))
       p.set('topic', topic);
@@ -192,10 +211,11 @@
     restore();
   }
   function liveStatus() {
-    $('live').setAttribute('aria-pressed', follow);
-    $('live-label').textContent = follow || !latest ? 'Live' : ago(latest);
+    $('live').setAttribute('aria-pressed', follow && !timeline?.fixed());
+    const label = follow || !latest ? 'Live' : ago(latest);
+    $('live-label').textContent = timeline?.label(label) || label;
     $('pending').textContent = pending ? ' +' + pending : '';
-    $('live').title = follow ? 'Following new turns' : 'Age of the latest turn. Click to return to live.';
+    $('live').title = 'Choose time range or return to live dialog';
   }
   function status() {
     liveStatus();
@@ -211,7 +231,7 @@
     $('back').disabled = step === 0;
     $('forward').disabled = step >= lastStep;
     $('distilled').setAttribute('aria-pressed', distilled);
-    $('collapse').textContent = canCollapse() ? 'Collapse all' : 'Expand all';
+    $('collapse').textContent = canCollapse() ? 'Collapse' : 'Expand';
     $('collapse').setAttribute('aria-expanded', canCollapse());
     $('copy-all').disabled = !$('turns').querySelector(shownCards);
   }
@@ -497,7 +517,7 @@
     searchScope();
     const items = [sessionButton('All', null)];
     let hasTeam = false;
-    const ids = [...new Set([...names.keys(), ...selected])];
+    const ids = sessionChoices || [...new Set([...names.keys(), ...selected])];
     const last = id => names.get(id)?.latest || 0;
     for (const id of ids.sort((a,b) => last(b) - last(a))) {
       const s = names.get(id) || {name:id,host:''};
@@ -512,7 +532,7 @@
         const when = new Date(s.latest * 1000);
         age.dateTime = when.toISOString();
         b.title += '\nLast dialog turn ' + when.toLocaleString();
-        b.append(' ', age);
+        b.append(s.kind === 'agent' ? ' · dialog ' : ' ', age);
       }
       if (team) {
         hasTeam = true;
@@ -632,7 +652,7 @@
       /^(?:I[’']m )?(?:checking|inspecting|verifying|testing|running|deploying)\b/i.test(text);
   }
   function fold(r) {
-    if (!distilled || query || r.id === focus) return false;
+    if (!distilled || query || r.id === focus || timeline?.boundary(r.id)) return false;
     // In an explicitly selected TeamComms stream, AI messages are part of the conversation.
     if (selected.has(r.session) && names.get(r.session)?.kind === 'teamcomms') return false;
     if (['user','human','gap'].includes(r.role)) return false;
@@ -651,6 +671,7 @@
   }
   function joins(previous, next) {
     return distilled && !query && next && ['user', 'human'].includes(previous.role)
+      && !timeline?.boundary(previous.id) && !timeline?.boundary(next.id)
       && previous.topicEligible === next.topicEligible
       && JSON.stringify(previous.subjects) === JSON.stringify(next.subjects)
       && previous.role === next.role && previous.session === next.session
@@ -917,6 +938,7 @@
       rows.some(r => r.role === 'note');
     const params = new URLSearchParams();
     if (subject) params.set('topic', subject);
+    timeline?.parameters(params, true, true);
     if (!query || !searchAny || watching) {
       for (const s of selected) params.append('session', s);
     }
@@ -989,7 +1011,9 @@
         }
       }
       const incoming = data.turns.filter(r => !seen.has(r.id));
-      let changed = false;
+      const choices = data.sessionChoices || null;
+      let changed = JSON.stringify(sessionChoices) !== JSON.stringify(choices);
+      sessionChoices = choices;
       const prior = latest;
       for (const [id, s] of Object.entries(data.sessions)) {
         if ((!dir || poll) && (!selected.size || selected.has(id))) latest = Math.max(latest, s.latest || 0);
@@ -1067,6 +1091,7 @@
     lastStep = Math.max(step, lastStep);
     const p = new URLSearchParams(location.search);
     topicUI?.reset();
+    timeline?.restore(p);
     $('sources').hidden = true;
     subject = topicUI && p.get('topic') || '';
     query = p.get('q') || '';
@@ -1160,7 +1185,7 @@
   };
   $('older').onclick = () => { follow = false; load('before'); };
   $('newer').onclick = () => load('after');
-  $('live').onclick = () => navigate(address());
+  $('live').onclick = () => timeline ? timeline.showPicker() : navigate(address());
   $('resume').onclick = () => history.back();
   bindCopy($('copy-all'), () =>
     Array.from($('turns').querySelectorAll(shownCards), el => markdown.get(el)()).join('\n\n'));
@@ -1234,7 +1259,7 @@
   });
   main.addEventListener('scrollend', remember);
   function poll() {
-    if (!document.hidden && !topicUI?.editing() && getSelection().isCollapsed && !$('board-editor').open &&
+    if (!document.hidden && !$('time-picker')?.open && !topicUI?.editing() && getSelection().isCollapsed && !$('board-editor').open &&
         !$('board-menu').matches(':popover-open')) load('poll');
   }
   document.addEventListener('visibilitychange', poll);

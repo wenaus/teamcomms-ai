@@ -1,6 +1,6 @@
 'use strict';
 // Loaded only by hosts that offer personal topics. All labels are plain text.
-window.scrollTopics = function ({node, link, open, reload, report}) {
+window.scrollTopics = function ({node, link, open, go, reload, report}) {
   const config = document.querySelector('meta[name="scroll-topics"]');
   const band = node('div', undefined, 'band');
   band.id = 'topic-row';
@@ -13,7 +13,8 @@ window.scrollTopics = function ({node, link, open, reload, report}) {
   const error = node('div', undefined, 'topic-error');
   error.setAttribute('role', 'alert');
   let current = '', topics = new Map(), all = false, signature = '', dragging = '', busy = false;
-  let listed = [], staged = null;
+  let listed = [], staged = null, activity = null;
+  const timeline = window.dialogTimeline?.({node, button, chip, go});
   const sessionKey = () => {
     const p = new URLSearchParams(location.search);
     return JSON.stringify([...p.getAll('session'), ...p.getAll('pin')].sort());
@@ -71,12 +72,16 @@ window.scrollTopics = function ({node, link, open, reload, report}) {
     function count(n, unit) { return n + ' ' + unit + (n === 1 ? '' : 's'); }
     const day = stamp => new Date(stamp*1000).toLocaleDateString('en-GB',
       {day:'numeric', month:'short', year:'numeric'});
-    const period = stats.count ? [...new Set([day(stats.first), day(stats.last)])].join(' – ') : '';
+    const period = !dataForTopic.interval && stats.count ? [...new Set([day(stats.first), day(stats.last)])].join(' – ') : '';
     const meta = [count(stats.count, 'turn'), count(stats.sessions, 'session'), period].filter(Boolean);
     summary.replaceChildren(node('strong', t.name),
       button('Edit', () => editor({topic:t})),
       button('Clear', () => open(''), 'Clear topic filter'),
       node('span', meta.join(' · ')));
+    if (timeline) {
+      summary.firstChild.style.color = timeline.color(t.id);
+      timeline.title(summary, topics, t.id);
+    }
     for (const [mode, label, n] of [['artifacts', 'Artifacts', dataForTopic.artifacts.length],
         ['links', 'All links', Object.keys(dataForTopic.links).length]]) {
       const b = button(label + ' (' + n + ')', () => {
@@ -188,6 +193,11 @@ window.scrollTopics = function ({node, link, open, reload, report}) {
     return b;
   }
   function draw() {
+    if (timeline && activity) {
+      return timeline.plot({band, data:activity, items:listed, current, all,
+        toggle:() => { all = !all; draw(); }, redraw:draw,
+        add:button('+ Topic', () => editor(), 'Create a topic and drag the name onto a turn')});
+    }
     const list = node('div');
     const filter = listed.find(t => t.id === current);
     const others = listed.filter(t => t.id !== current);
@@ -201,15 +211,19 @@ window.scrollTopics = function ({node, link, open, reload, report}) {
     band.hidden = false;
   }
   return {
+    timeline,
     name: id => topics.get(id)?.name,
     editing: () => dialog.open || !!dragging,
     update(data, id) {
       if (!data) return;
-      if (current !== id) display = 'artifacts';
+      if (current !== id || data.interval?.first !== dataForTopic?.interval?.first)
+        display = data.interval ? '' : 'artifacts';
       const next = JSON.stringify([id, data]);
       if (next === signature || dragging) return;
       signature = next;
       current = id;
+      activity = data.timeline ? data : null;
+      timeline?.select(data.interval);
       dataForTopic = id && data.stats ? data : null;
       listed = data.items;
       topics = new Map([...(data.catalogue || []), ...listed].map(t => [t.id, t]));
@@ -232,6 +246,7 @@ window.scrollTopics = function ({node, link, open, reload, report}) {
     decorate(article, top, parts) {
       const row = parts[0];
       if (!row.topicEligible) return;
+      timeline?.mark(article, top, row, current);
       function choose(action) {
         if (parts.length === 1) return action(row);
         const title = node('strong', 'Choose a turn');
@@ -251,6 +266,7 @@ window.scrollTopics = function ({node, link, open, reload, report}) {
         const t = topics.get(item.id);
         if (!t) continue;
         const b = button(t.name, () => open(t.id === current ? '' : t.id));
+        if (timeline) b.style.color = timeline.color(t.id);
         b.className = 'subject' + (item.explicit ? ' assigned' : '');
         b.title = item.explicit ? 'Assigned' : 'Suggested · ' + item.reason;
         top.append(b);

@@ -265,3 +265,22 @@ activity times to those sessions before paging or text search. If provided,
 `topics.catalogue` lists all assignable names and IDs for the edit dialog.
 A new topic stays available to drag until it is assigned or the reader switches
 sessions. A topic opened from the row still takes the reader to its full history.
+
+### Dialog timeline
+
+The time control in the toolbar opens a local-time interval picker. Presets,
+the two sliders and the minute fields all choose a window. Both displayed
+minutes are included. The URL stores start and until as Unix seconds, with
+an exclusive upper bound. Live returns to the latest dialog. Live paging
+stays open to the full history while the chart shows the last 24 hours.
+
+The topic timeline uses one color per stable ID. Each line shows the periods
+with matching turns. A pause longer than 20 minutes separates two periods.
+Select a segment for its first turn, or use the start and end times in the
+pinned line to go to either boundary. Other labels on that line are topics
+on the same turns. Select the name for the topic history. The arrows shift
+the window by its width, and Topics folds the lines away.
+
+Hosts may supply sessionChoices to distinguish the current set of selectable
+sessions from labels needed to render history. Each refresh replaces this
+set. A session's displayed age measures its latest dialog turn.

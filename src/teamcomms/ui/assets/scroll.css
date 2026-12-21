@@ -21,8 +21,8 @@ header { padding: 8px 12px 5px; border-bottom: 1px solid #fff; background: #2023
   border-radius: 5px; background: #202328; box-shadow: 0 6px 18px #0008 }
 #history-list button { text-align: left; overflow-wrap: anywhere; border: none }
 #history-list button:hover, #history-list button:focus-visible { background: #253c51 }
-#copy-all { min-width: calc(8ch + 18px) }
-#collapse { min-width: calc(12ch + 18px); margin-left: calc(var(--section-gap) - 6px) }
+#copy-all { min-width: calc(5ch + 18px) }
+#collapse { min-width: calc(8ch + 18px); margin-left: calc(var(--section-gap) - 6px) }
 #collapse[aria-expanded=true] { color: #bcddff; border-color: #699aca; background: #253c51 }
 #search-window svg { display: none; width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.6; fill: none }
 h1 { font-size: 15px; margin: 0 4px 0 1px }
@@ -127,8 +127,8 @@ mark { color: #ffdb92; background: #55412d }
   header { padding: 6px 8px 4px }
   .toolbar, .title-line, .history, .actions, form { gap: 4px }
   .toolbar button { font-size: 12px; padding: 2px 5px }
-  #collapse { min-width: calc(12ch + 12px) }
-  #copy-all { min-width: calc(8ch + 12px) }
+  #collapse { min-width: calc(8ch + 12px) }
+  #copy-all { min-width: calc(5ch + 12px) }
 }
 @media (max-width: 720px) {
   #search-window button span { display: none }
@@ -225,3 +225,54 @@ article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
 #links .product { display: inline-flex; max-width: 100%; align-items: stretch }
 #links .product a:first-child { border-radius: 4px 0 0 4px }
 #links .product a:last-child { flex: none; padding-inline: 6px; border-radius: 0 4px 4px 0; border-left: 0 }
+
+#live::after { content: " ▾"; opacity: .75 }
+#time-picker { background: #202328; color: inherit; border: 1px solid #596471; border-radius: 6px;
+  padding: 14px; width: min(440px, 95vw) }
+#time-picker::backdrop { background: #0008 }
+#time-form { display: grid; gap: 7px }
+#time-form label, #time-presets, .time-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px }
+#time-form label { justify-content: space-between }
+#time-form input { width: min(27ch,100%) }
+#time-form input[type=range] { width: 100%; margin: 0; padding: 0; accent-color: var(--link) }
+#time-presets button { font-size: 12px; padding: 2px 6px }
+#time-live { margin-right: auto; color: var(--mint) }
+#time-form button[type=submit] { color: #bcddff; border-color: #699aca; background: #253c51 }
+#topic-row.with-time { display: block; --name-width: clamp(110px, 18vw, 204px); margin-top: 4px }
+#topic-row .time-controls { align-items: center; gap: 5px; margin-bottom: 2px }
+.time-controls button { padding: 0 6px; min-height: 20px; font-size: 11.5px }
+.time-controls button:first-child { padding-left: 0; border-color: transparent; background: transparent; color: var(--muted) }
+.time-hint { color: var(--link); white-space: nowrap }
+#topic-row .topic-lanes { display: block; max-height: min(90px, 13vh); overflow-x: hidden; overflow-y: auto }
+#topic-row .time-scale, #topic-row .time-lane { display: grid; grid-template-columns: var(--name-width) 1fr;
+  align-items: center; gap: 6px; padding-right: 6px; overflow: visible }
+.time-scale { height: 14px; font-size: 10px; color: var(--muted) }
+.time-ticks { position: relative; height: 14px }
+.time-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap }
+#topic-row .time-lane button[draggable] { display: block; color: var(--ink); font-size: 11px;
+  padding: 0 4px; border: 0; border-radius: 2px; min-height: 15px; line-height: 15px;
+  text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: transparent }
+#topic-row .time-lane button[draggable]:hover, #topic-row .time-lane button[draggable][aria-pressed=true] {
+  background: color-mix(in srgb, var(--ink) 20%, transparent); color: white }
+.time-line { position: relative; height: 15px;
+  background: linear-gradient(90deg, #ffffff21 1px, transparent 1px) 0 0 / calc(100% / 6) 100%,
+  linear-gradient(#383e46,#383e46) center/100% 1px no-repeat }
+.time-lane:hover .time-line { background-color: #ffffff08 }
+.time-line .time-segment { position: absolute; top: 1px; height: 13px; min-height: 0; min-width: 5px;
+  border: 0; padding: 0; background: transparent; color: var(--ink); border-radius: 3px }
+.time-segment::before { content: ""; position: absolute; inset: 3px 0; background: currentColor;
+  border-radius: 2px; box-shadow: 0 0 0 1px #202328 }
+.time-segment:hover::before, .time-segment:focus-visible::before, .time-segment[aria-pressed=true]::before {
+  inset-block: 1px; outline: 1px solid white }
+#topic-summary .time-period { display: flex; flex-wrap: wrap; gap: 4px; align-items: center }
+#topic-summary .time-period span { margin-inline: 3px }
+#topic-summary .time-period button { padding: 0 4px; min-height: 22px; background: transparent }
+#turns article.time-edge { background: color-mix(in srgb, var(--ink) 17%, #181a1d);
+  border-left-color: var(--ink); box-shadow: inset 0 1px var(--ink), inset 0 -1px var(--ink) }
+.time-flag { color: var(--ink); font-weight: 650 }
+@media(max-width: 630px) {
+  .time-ticks span:nth-child(even) { display:none }
+  .time-hint { display:none }
+  .time-scale { font-size: 9px }
+  #topic-summary { gap: 4px }
+}
