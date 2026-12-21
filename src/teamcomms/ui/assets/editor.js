@@ -1,7 +1,7 @@
 /* CodeMirror controls adapted from TJAI entry_detail.html, Apache-2.0. */
 'use strict';
 window.TeamCommsEditor = class {
-  constructor(textarea, onChange, save, find, report) {
+  constructor(textarea, onChange, save, find, report, limit = 40000) {
     this.cm = CodeMirror.fromTextArea(textarea, {
       mode: 'markdown', lineNumbers: true, lineWrapping: true,
       indentUnit: 2, tabSize: 2, indentWithTabs: false,
@@ -29,7 +29,7 @@ window.TeamCommsEditor = class {
     this.cm.on('change', onChange);
     this.cm.on('cursorActivity', cm => {
       const cur = cm.getCursor();
-      document.getElementById('position').textContent = `Line ${cur.line+1}, column ${cur.ch+1} · ${cm.getValue().length.toLocaleString()} / 40,000 characters`;
+      document.getElementById('position').textContent = `Line ${cur.line+1}, column ${cur.ch+1} · ${cm.getValue().length.toLocaleString()}${limit ? " / " + limit.toLocaleString() : ""} characters`;
     });
     const turndown = new TurndownService({bulletListMarker:'-',headingStyle:'atx',codeBlockStyle:'fenced',emDelimiter:'*'});
     // HTML tables (including spans) retain their topology; the preview sanitizes HTML.
@@ -58,6 +58,7 @@ window.TeamCommsEditor = class {
     if (name === 'undo' || name === 'redo') return cm[name]();
     const wrap = (before,after=before) => {
       cm.replaceSelection(before + selected + after,'around','+input');
+      if (!selected) cm.setCursor(cm.posFromIndex(cm.indexFromPos(cm.getCursor("from")) + before.length));
     };
     if (name === 'bold') wrap('**');
     if (name === 'italic') wrap('*');

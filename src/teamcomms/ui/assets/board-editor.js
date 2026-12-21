@@ -1,0 +1,219 @@
+/* Board editing uses the Entries source editor. Only the host can publish a draft. */
+'use strict';
+window.editBoardItem = function ({
+  heading, audience, submit, title = '', content = '', revision, draftKey,
+  preview, save, saved, cancel, showTitle = true
+}) {
+  const dialog = document.getElementById('board-editor');
+  if (dialog.open) return;
+  dialog.innerHTML = `
+    <div class="be-head"><strong id="board-heading"></strong><span id="be-audience"></span>
+      <button id="be-expand" type="button" aria-pressed="false">Full screen</button></div>
+    <input id="board-title" placeholder="Title (optional)" aria-label="Title" autocomplete="off">
+    <div class="be-tools">
+      <div class="be-views" role="group" aria-label="View">
+        <button data-view="write" aria-pressed="true">Write</button>
+        <button data-view="split" aria-pressed="false">Split</button>
+        <button data-view="preview" aria-pressed="false">Preview</button>
+      </div>
+      <div class="be-format" role="group" aria-label="Markdown">
+        <button data-edit="bold" title="Bold (⌘/Ctrl B)" aria-label="Bold"><b>B</b></button>
+        <button data-edit="italic" title="Italic (⌘/Ctrl I)" aria-label="Italic"><i>I</i></button>
+        <button data-edit="heading" title="Heading">H2</button>
+        <button data-edit="list" title="Bulleted list">List</button>
+        <button data-edit="link" title="Link (⌘/Ctrl K)">Link</button>
+        <button data-edit="code" title="Code block">Code</button>
+        <button data-edit="table">Table</button>
+        <button data-edit="dedent">Dedent</button>
+        <button data-edit="undo">Undo</button><button data-edit="redo">Redo</button>
+        <button id="be-find">Find</button>
+      </div>
+    </div>
+    <div id="be-search" hidden>
+      <input type="search" id="be-query" aria-label="Find" placeholder="Find">
+      <input id="be-replacement" aria-label="Replace with" placeholder="Replace with">
+      <button id="be-next">Next</button><button id="be-replace">Replace</button>
+      <button id="be-close-find" aria-label="Close find">×</button><span id="be-match" role="status"></span>
+    </div>
+    <div id="be-panes">
+      <div id="be-source"><textarea id="board-text"></textarea></div>
+      <div id="be-preview" class="rendered" aria-label="Preview" tabindex="0" hidden></div>
+    </div>
+    <div id="board-error" role="alert"></div>
+    <div class="be-foot"><span id="position"></span><span id="be-status" role="status"></span>
+      <button id="board-cancel">Cancel</button><button id="board-save" title="⌘/Ctrl S"></button>
+    </div>`;
+  const $ = id => dialog.querySelector('#' + id);
+  const name = $('board-title'), output = $('be-preview'), submitButton = $('board-save');
+  const report = text => { $('board-error').textContent = text; };
+  $('board-heading').textContent = heading;
+  $('be-audience').textContent = audience;
+  name.hidden = !showTitle;
+  name.value = title;
+  submitButton.textContent = submit;
+  let view = 'write', busy = false, timer, serial = 0, storageError = false;
+  let key = crypto.randomUUID();
+  const storage = 'board-draft:' + location.pathname + ':' + draftKey;
+  function readDraft() {
+    try { return JSON.parse(sessionStorage.getItem(storage)); }
+    catch { storageError = true; return null; }
+  }
+  const draft = readDraft();
+  const restored = draft && draft.revision === revision;
+  if (restored) {
+    name.value = draft.title;
+    key = draft.key;
+  }
+  $('board-text').value = restored ? draft.content : content;
+  const editor = new TeamCommsEditor($('board-text'), changed, commit, find, report, showTitle ? 40000 : null);
+  const cm = editor.cm;
+  const dirty = () => editor.value !== content || name.value !== title;
+  const data = () => ({content:editor.value, title:name.value, key, revision});
+  cm.setOption('theme', 'material-darker');
+  cm.setOption('screenReaderLabel', heading);
+  const field = cm.getInputField();
+  field.setAttribute('aria-label', 'Board item in Markdown');
+  const status = text => { $('be-status').textContent = text; };
+  function retain(clear=false) {
+    try {
+      if (clear || !dirty()) sessionStorage.removeItem(storage);
+      else sessionStorage.setItem(storage, JSON.stringify(data()));
+      storageError = false;
+    } catch { storageError = true; }
+    status(storageError ? 'Draft storage unavailable' : dirty() && !clear ? 'Draft in this tab' : '');
+  }
+  function changed() {
+    retain();
+    updateSave();
+    schedulePreview();
+  }
+  function updateSave() {
+    submitButton.disabled = busy || !editor.value.trim() || (revision != null && !dirty());
+  }
+  function schedulePreview() {
+    clearTimeout(timer);
+    const request = ++serial;
+    if (view === 'write') return;
+    output.setAttribute('aria-busy', 'true');
+    timer = setTimeout(async () => {
+      const text = editor.value;
+      try {
+        const html = await preview(text);
+        if (request !== serial) return;
+        output.innerHTML = html; // The host uses the same sanitizer as the published item.
+        if (name.value.trim() && !text.startsWith(name.value.trim())) {
+          const h = document.createElement('h2');
+          h.textContent = name.value.trim();
+          output.prepend(h);
+        }
+        output.querySelectorAll('a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
+        if (!output.textContent && !text) output.textContent = 'Nothing to preview yet.';
+      } catch (error) {
+        if (request === serial) output.textContent = 'Preview unavailable. ' + error.message;
+      } finally {
+        if (request === serial) output.removeAttribute('aria-busy');
+      }
+    }, view === 'split' ? 220 : 0);
+  }
+  function show(next) {
+    view = next;
+    for (const b of dialog.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view === view);
+    $('be-source').hidden = dialog.querySelector('.be-format').hidden = view === 'preview';
+    if (view === 'preview') $('be-search').hidden = true;
+    output.hidden = view === 'write';
+    $('be-panes').classList.toggle('split', view === 'split');
+    schedulePreview();
+    if (view === 'preview') output.focus();
+    else { cm.refresh(); cm.focus(); }
+  }
+  for (const b of dialog.querySelectorAll('[data-view]')) b.onclick = () => show(b.dataset.view);
+  for (const b of dialog.querySelectorAll('[data-edit]')) b.onclick = () => editor.action(b.dataset.edit);
+  const expand = $('be-expand');
+  expand.onclick = () => {
+    const full = dialog.classList.toggle('be-full');
+    expand.setAttribute('aria-pressed', full);
+    expand.textContent = full ? 'Restore' : 'Full screen';
+    cm.refresh();
+  };
+  name.oninput = changed;
+  const query = $('be-query');
+  function find() {
+    $('be-search').hidden = false;
+    if (cm.somethingSelected()) query.value = cm.getSelection();
+    cm.refresh();
+    query.focus();
+    query.select();
+  }
+  const next = () => { $('be-match').textContent = editor.find(query.value) ? '' : 'No match'; };
+  $('be-next').onclick = next;
+  $('be-find').onclick = find;
+  $('be-close-find').onclick = () => { $('be-search').hidden = true; cm.refresh(); cm.focus(); };
+  $('be-replace').onclick = () => {
+    if (query.value && cm.getSelection() === query.value && !busy)
+      cm.replaceSelection($('be-replacement').value, 'end', '+input');
+    next();
+  };
+  query.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); next(); } };
+  const warn = e => { if (busy || dirty()) { e.preventDefault(); e.returnValue = ''; } };
+  const resize = new ResizeObserver(() => { if (dialog.open && view !== 'preview') cm.refresh(); });
+  function close() {
+    clearTimeout(timer);
+    serial++;
+    resize.disconnect();
+    window.removeEventListener('beforeunload', warn);
+    retain(true);
+    cm.toTextArea();
+    dialog.close();
+    dialog.replaceChildren();
+    dialog.classList.remove('be-full');
+  }
+  function dismiss() {
+    if (busy || (dirty() && !confirm('Discard your changes?'))) return;
+    close();
+    cancel?.();
+  }
+  dialog.oncancel = e => {
+    e.preventDefault();
+    if (!$('be-search').hidden) $('be-close-find').click();
+    else dismiss();
+  };
+  dialog.onkeydown = e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      commit();
+    }
+  };
+  async function commit() {
+    if (busy || submitButton.disabled) return;
+    busy = true;
+    report('');
+    status('Saving…');
+    cm.setOption('readOnly', true);
+    name.disabled = $('board-cancel').disabled = true;
+    updateSave();
+    let result;
+    try { result = await save(data(), status); }
+    catch (error) {
+      busy = false;
+      cm.setOption('readOnly', false);
+      name.disabled = $('board-cancel').disabled = false;
+      updateSave();
+      retain();
+      report(error.message);
+      return;
+    }
+    close();
+    saved(result);
+  }
+  $('board-cancel').onclick = dismiss;
+  submitButton.onclick = commit;
+  dialog.showModal();
+  window.addEventListener('beforeunload', warn);
+  resize.observe($('be-source'));
+  cm.refresh();
+  cm.focus();
+  CodeMirror.signal(cm, "cursorActivity", cm);
+  updateSave();
+  if (restored) status('Draft restored');
+  if (storageError) status('Draft storage unavailable');
+};
