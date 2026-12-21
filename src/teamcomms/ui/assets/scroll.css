@@ -264,10 +264,10 @@ article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
 .time-controls button { padding: 0 6px; min-height: 20px; font-size: 11.5px }
 .time-controls button:first-child { padding-left: 0; border-color: transparent; background: transparent; color: var(--muted) }
 .time-hint { color: var(--link); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis }
-#topic-row .topic-lanes { display: block; max-height: min(90px, 13vh); overflow-x: hidden; overflow-y: auto }
-#topic-row .topic-lanes:has(.artifact-lane) { max-height: calc(min(90px, 13vh) + 18px) }
-.artifact-lane { position: sticky; top: 0; z-index: 2; background: #202328;
-  height: 18px; color: var(--mint); font-size: 11px }
+/* Fit the plot to its rows. Leave room for dialog even with the full catalogue open. */
+header:has(#topic-row:not([hidden]) .topic-lanes) { max-height: 75dvh }
+#topic-row .topic-lanes { display: block; max-height: none; overflow: visible }
+.artifact-lane { height: 18px; color: var(--mint); font-size: 11px }
 .artifact-lane > span { padding-left: 4px }
 .artifact-lane .artifact-marker { position: absolute; top: 50%; transform: translate(-50%,-50%);
   text-align: center; font: bold 16px/18px monospace; color: var(--mint); background: #202328;

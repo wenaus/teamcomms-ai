@@ -159,7 +159,6 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
     hint.setAttribute('role', 'status');
     bar.append(hint);
     const tracks = node('div', undefined, 'topic-lanes');
-    const previous = band.querySelector('.topic-lanes')?.scrollTop || 0;
     axis = null;
     band.replaceChildren(bar);
     band.classList.add('with-time');
@@ -205,7 +204,6 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
         line.append(b);
       }
     }
-    tracks.scrollTop = previous;
     if (active || startAt) {
       axis = {tracks, start, end};
       track();
