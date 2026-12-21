@@ -268,7 +268,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
         arrow.setAttribute('aria-label', arrow.title);
         name.append(arrow);
       } else if (children.has(t.parent)) name.classList.add('subtopic');
-      name.append(chip(t, t.id === current));
+      name.prepend(chip(t, t.id === current));
       if (deleteButton) name.append(deleteButton(t));
       dropOnTopic?.(name, t);
       const line = node('div', undefined, 'time-line');
