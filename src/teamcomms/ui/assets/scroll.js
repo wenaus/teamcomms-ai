@@ -109,6 +109,7 @@
   $('topic-row')?.after(tagRow);
   let tagSignature;
   function showCounts(counts) {
+    tagCounts = counts;
     tagRow.hidden = !counts;
     if (!counts) return;
     const signature = JSON.stringify([tag, counts]);
@@ -116,24 +117,73 @@
     tagSignature = signature;
     const pills = counts.map(({tag:label, count}) => {
       const pill = node('button', label + ' · ' + count.toLocaleString(), 'turn-tag');
+      pill.dataset.tag = label;
       pill.setAttribute('aria-pressed', label === tag);
       pill.title = label === tag ? 'Clear the tag filter' : 'Filter this view by ' + label;
       pill.onclick = () => filterTag(label);
       return pill;
     });
     tagButtons.replaceChildren(...(pills.length ? pills : [node('span', 'No tags in this selection')]));
+    tagBusy();
   }
   const tagLine = node('div');
   tagLine.id = 'tag-line';
   tagLine.hidden = true;
   $('bands').append(tagLine);
-  function filterTag(value) {
-    // Keep the whole selection, including a named interval, but page from
-    // the latest match rather than a cursor that may not have this tag.
-    const p = new URLSearchParams(address('', query, selected, true).split('?')[1] || '');
-    for (const k of ['at', 'offset', 'match', 'turn']) p.delete(k);
-    if (value && value !== tag) p.set('tag', value); else p.delete('tag');
-    navigate(location.pathname + (p.size ? '?' + p : ''));
+  let tagHome, tagRequest, tagCounts, topicData;
+  function tagBusy() {
+    for (const pill of tagButtons.children) {
+      if (tagRequest && pill.dataset.tag === (tagRequest.value || tag)) pill.setAttribute('aria-busy', 'true');
+      else pill.removeAttribute('aria-busy');
+    }
+    if (tagRequest) main.setAttribute('aria-busy', 'true');
+    else main.removeAttribute('aria-busy');
+  }
+  function cancelTag() {
+    if (!tagRequest) return;
+    tagRequest.controller.abort();
+    tagRequest = null;
+    tagBusy();
+  }
+  async function filterTag(value) {
+    const next = value && value !== tag ? value : '';
+    const repeated = tagRequest?.value === next;
+    cancelTag();
+    if (repeated) return;
+    if (!next && tagHome) {
+      // Keep one unfiltered view in this tab only, including the loaded
+      // earlier pages, expansion state and precise reading position.
+      navigate(tagHome.url);
+      return;
+    }
+    // Change history and replace the current page only when the new one
+    // arrives. A second click can cancel or supersede this request.
+    const controller = new AbortController();
+    tagRequest = {value:next, controller};
+    tagBusy();
+    try {
+      const res = await fetch(feed + '?' + feedParams(next), {
+        cache:'no-store', redirect:'error', signal:controller.signal,
+      });
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (controller.signal.aborted) return;
+      const url = address(focus, query, selected, true);
+      if (!tag) tagHome = {url, page:{
+        turns:rows, before, after, total, tagCounts, topics:topicData,
+        sessions:Object.fromEntries(names), sessionChoices, restored:true,
+      }};
+      const p = new URLSearchParams(url.split('?')[1] || '');
+      for (const k of ['at', 'offset', 'match', 'turn']) p.delete(k);
+      if (next) p.set('tag', next); else p.delete('tag');
+      navigate(location.pathname + (p.size ? '?' + p : ''), false, data);
+    } catch {
+      if (controller.signal.aborted) return;
+      $('error').textContent = 'Could not change the tag filter. Try again.';
+      $('error').hidden = false;
+    } finally {
+      if (tagRequest?.controller === controller) cancelTag();
+    }
   }
   function showTag(value) {
     tag = value;
@@ -258,14 +308,14 @@
     if (!rows.length) return;
     saveStop(address(focus, query, selected, true));
   }
-  function navigate(url, search = false) {
+  function navigate(url, search = false, ready = null) {
     remember();
     if (location.pathname + location.search === url) return;
     history.pushState({scrollStep: ++step, search, scrollTrail:tabKey}, '', url);
     for (const index of stops.keys()) if (index >= step) stops.delete(index);
     for (const index of oldURLs.keys()) if (index >= step) oldURLs.delete(index);
     lastStep = step;
-    restore();
+    restore(ready);
   }
   function liveStatus() {
     $('live').setAttribute('aria-pressed', follow && !timeline?.fixed());
@@ -1024,18 +1074,11 @@
     if (before && main.scrollTop < 200) load('before');
     else if (after && main.scrollHeight - main.scrollTop - main.clientHeight < 200) load('after');
   }
-  async function load(dir = '') {
-    if (busy) return;
-    const version = epoch;
-    const poll = dir === 'poll';
-    const watching = poll && (after || query);
-    // A team deletion can remove even the first (or only) paging cursor.
-    const wholeBoard = poll && !watching && !before && rows.length <= 12 &&
-      rows.some(r => r.role === 'note');
+  function feedParams(filter, watching = false) {
     const params = new URLSearchParams();
     if (composer?.receipt()) params.set('receipt', composer.receipt());
     if (subject) params.set('topic', subject);
-    if (tag) params.set('tag', tag);
+    if (filter) params.set('tag', filter);
     timeline?.parameters(params, true, true);
     if (!query || !searchAny || watching) {
       for (const s of selected) params.append('session', s);
@@ -1044,6 +1087,17 @@
       params.set('q', query);
       params.set('days', days);
     }
+    return params;
+  }
+  async function load(dir = '', ready = null) {
+    if (busy) return;
+    const version = epoch;
+    const poll = dir === 'poll';
+    const watching = poll && (after || query);
+    // A team deletion can remove even the first (or only) paging cursor.
+    const wholeBoard = poll && !watching && !before && rows.length <= 12 &&
+      rows.some(r => r.role === 'note');
+    const params = feedParams(tag, watching);
     if (watching) {
       // Keep new turns separate from a historical window or a search.
       if (watchFrom) params.set('after', watchFrom);
@@ -1060,24 +1114,28 @@
     if (dir === 'before') $('older').textContent = 'Loading earlier turns…';
     if (dir === 'after') $('newer').textContent = 'Loading later turns…';
     try {
-      const res = await fetch(feed + '?' + params, {cache:'no-store', redirect:'error'});
-      if (version !== epoch) return;
-      if (res.status === 400 && poll && (tag || subject || rows.some(r => r.role === 'note' && r.id === params.get('after')))) {
-        history.replaceState(history.state, '', address('', query));
-        restore();
-        return;
+      let data = ready;
+      if (!data) {
+        const res = await fetch(feed + '?' + params, {cache:'no-store', redirect:'error'});
+        if (version !== epoch) return;
+        if (res.status === 400 && poll && (tag || subject || rows.some(r => r.role === 'note' && r.id === params.get('after')))) {
+          history.replaceState(history.state, '', address('', query));
+          restore();
+          return;
+        }
+        if (res.status === 400 && subject && !dir) {
+          reportMissingTopic();
+          return;
+        }
+        if (!res.ok) throw Error(res.status === 400 ? 'Turn unavailable in this selection.' : 'Dialog unavailable (' + res.status + ').');
+        data = await res.json();
       }
-      if (res.status === 400 && subject && !dir) {
-        reportMissingTopic();
-        return;
-      }
-      if (!res.ok) throw Error(res.status === 400 ? 'Turn unavailable in this selection.' : 'Dialog unavailable (' + res.status + ').');
-      const data = await res.json();
       if (version !== epoch) return;
       // The reader can move in either direction while a refresh is in flight.
       if (poll) syncFollow();
       $('error').hidden = true;
-      composer?.update(data.promptTargets, data.promptReceipt, data.sessions);
+      if (!data.restored) composer?.update(data.promptTargets, data.promptReceipt, data.sessions);
+      topicData = data.topics;
       topicUI?.update(data.topics, subject);
       // A background check for newer dialog intentionally omits the search.
       if (!(watching && query)) {
@@ -1150,7 +1208,7 @@
         return;
       }
       const anchor = dir && capture();
-      const batch = incoming.map(prepare);
+      const batch = data.restored ? incoming : incoming.map(prepare);
       if (dir === 'before') { rows.unshift(...batch); before = data.before; }
       else if (dir && rows.length) {
         if (poll) {
@@ -1193,7 +1251,14 @@
       }
     }
   }
-  function restore() {
+  function restore(ready = null) {
+    cancelTag();
+    // Both Clear and browser Back can return to the same unfiltered view.
+    if (!ready && tagHome?.url === location.pathname + location.search) {
+      ready = tagHome.page;
+      tagHome = null;
+    }
+    if (!ready) tagHome = null;
     closeHistory();
     closeBoardMenu();
     visibleSince.clear(); seenThisVisit.clear();
@@ -1232,7 +1297,9 @@
     $('turns').replaceChildren();
     sessions(); artifacts();
     status();
-    return load();
+    const loaded = load('', ready);
+    if (ready?.restored) loaded.then(() => load('poll'));
+    return loaded;
   }
   const historyList = $('history-list');
   let holdTimer, opener;
@@ -1392,7 +1459,7 @@
         !$('board-menu').matches(':popover-open')) load('poll');
   }
   document.addEventListener('visibilitychange', poll);
-  window.addEventListener('popstate', restore);
+  window.addEventListener('popstate', () => restore());
   restore();
   setInterval(updateAges, 15000);
   setInterval(poll, 5000);
