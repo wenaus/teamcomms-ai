@@ -377,7 +377,7 @@
   }
   function ago(stamp) {
     const seconds = Math.floor(Date.now() / 1000 - stamp);
-    if (seconds < 60) return 'just now';
+    if (seconds < 60) return 'now';
     if (seconds < 3600) return Math.floor(seconds / 60) + 'm ago';
     if (seconds < 86400) return Math.floor(seconds / 3600) + 'h ago';
     return Math.floor(seconds / 86400) + 'd ago';
@@ -707,7 +707,7 @@
         const when = new Date(s.latest * 1000);
         age.dateTime = when.toISOString();
         b.title += '\nLast dialog turn ' + when.toLocaleString();
-        b.append(s.kind === 'agent' ? ' · dialog ' : ' ', age);
+        b.append(' ', age);
       }
       if (team) {
         hasTeam = true;
