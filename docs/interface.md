@@ -130,13 +130,19 @@ menu starts an independent copy. **Source** returns to the original and
 
 **copy_link** on My board opens the item in the owner’s Scroll. On the Whiteboard
 it opens the rendered item in TeamComms. A teammate can follow that link
-with their own team login. **Whiteboard** returns to the list. **Edit** opens
-the Entries editor and its revision history.
+with their own team login. **Whiteboard** returns to the list.
 
-A draft sent from a personal Scroll opens for review on the team site.
-Only **Share with team** publishes it under the signed-in account. The
-personal site keeps the original turn IDs. An opaque reference on the team
-copy lets the personal site recover the source link after synchronization.
+**New item** and **Edit** open the Markdown editor. **Split** shows the
+rendered text alongside the source. **Preview** uses the full width.
+Reopening an item at the same revision in the same tab restores its draft.
+
+In personal Scroll, **Review & publish** opens the rendered item under
+the signed-in team account. **Publish to team** confirms publication.
+**Back to editing** returns to the draft. For an existing item,
+**Save changes** checks the revision visible when editing began.
+The team site receives the title and text in a URL fragment. Copies carry
+a random reference so Scroll can link back to the private source after
+synchronization. The original turn IDs stay on the personal site.
 
 **☰ → Delete** asks for confirmation and leaves the source intact. On the
 Whiteboard the creator or a team admin can archive an item. Other writers can

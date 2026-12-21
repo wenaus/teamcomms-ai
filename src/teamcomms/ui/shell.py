@@ -12,7 +12,8 @@ RENDER = ('vendor/prism/1.29.0/prism.min.js',
           'vendor/prism/1.29.0/components/prism-python.min.js',
           'vendor/prism/1.29.0/components/prism-bash.min.js',
           'vendor/prism/1.29.0/components/prism-json.min.js', 'vendor/katex/0.16.11/katex.min.js')
-PACKS = {'editor': EDITOR + RENDER, 'item': RENDER + ('board.js',), 'board': ('board.js',),
+BOARD = EDITOR[:4] + ('board-editor.js',)
+PACKS = {'editor': EDITOR + RENDER, 'item': BOARD + RENDER + ('board.js',), 'board': BOARD + RENDER + ('board.js',),
          'capcom': ('capcom.js',), 'directory': ('directory.js',), 'list': ('list.js',)}
 SECTIONS = [('Dialog', '/scroll'), ('People', '/people'), ('My board', '/my-board'), ('Whiteboard', '/entries?board=tc'), ('Capcom', '/capcom'),
             ('Entries', '/entries'),
@@ -28,12 +29,14 @@ def script(name):
 @lru_cache(maxsize=len(PACKS))
 def styles(name):
     css = []
-    if name == 'editor':
+    if name in {'editor', 'board', 'item'}:
         css += ['vendor/codemirror/5.65.18/codemirror.min.css',
                 'vendor/codemirror/5.65.18/theme/material-darker.min.css']
-    if name in {'editor', 'item'}:
+    if name in {'editor', 'item', 'board'}:
         css.append('vendor/katex/0.16.11/katex.min.css')
     css += ['interface.css', 'menu.css']
+    if name in {'board', 'item'}:
+        css.append('board-editor.css')
     return '\n'.join((ASSETS / path).read_text() for path in css).replace(
         'url(fonts/', 'url(__PREFIX__/assets/vendor/katex/0.16.11/fonts/')
 

@@ -97,7 +97,7 @@ def routes(browser_csrf_url=None):
             links = f'<a href="{safe}/dialog">Recent events</a>'
             if personal.interactive(current_principal.get()):
                 links += f' <a href="{safe}/recording">Private recording</a>'
-                config = escape(json.dumps({'prefix': prefix, 'csrf_url': browser_csrf_url}), quote=True)
+                config = escape(json.dumps({'prefix': prefix, 'csrf_url': browser_csrf_url, 'user': str(current_principal.get().participant_id)}), quote=True)
                 links += f'<meta name="teamcomms-config" content="{config}">'
             return HTMLResponse(scroll.page(feed=prefix + "/api/scroll", assets=prefix + "/assets",
                                            title="TeamComms", heading="Dialog", tools_html=controls,

@@ -174,7 +174,7 @@ mark { color: #ffdb92; background: #55412d }
 #team-row #board-label { margin-left: 12px }
 #team-row #people { flex-grow: 0 }
 #team-row #boards { flex-wrap: nowrap }
-#board-menu, #board-editor {
+#board-menu {
   color: inherit; background: #202328; border: 1px solid #596471; border-radius: 6px;
   padding: 6px; box-shadow: 0 4px 18px #0008;
 }

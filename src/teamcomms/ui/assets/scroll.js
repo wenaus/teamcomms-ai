@@ -235,44 +235,33 @@
   }
   const boards = document.querySelector('meta[name="scroll-board"]');
   const tc = JSON.parse(document.querySelector('meta[name="teamcomms-config"]')?.content || 'null');
-  async function saveCopy(shared, text, key) {
+  async function boardAPI(path, data) {
     const csrf = await fetch(tc.csrf_url, {cache:'no-store', redirect:'error'});
     if (!csrf.ok) throw Error('Sign in again to save a copy.');
     const {header_name, token} = await csrf.json();
     if (!/^X-[A-Za-z0-9-]+$/.test(header_name) || typeof token !== 'string') throw Error('Browser verification failed.');
-    const title = text.trim().split('\n')[0].slice(0,96);
-    const data = shared ? {kind:'note',slug:'board-'+key,state:{title,content:text,tags:['scroll-board']}} :
-      {action:'create',id:key,title,content:text};
-    const response = await fetch(tc.prefix + (shared ? '/api/entries' : '/api/my-board'),{
-      method:'POST',redirect:'error',headers:{'Content-Type':'application/json',[header_name]:token},
+    const response = await fetch(tc.prefix + path, {
+      method:'POST', redirect:'error', headers:{'Content-Type':'application/json',[header_name]:token},
       body:JSON.stringify(data)
     });
     const result = await response.json();
-    if (!response.ok) throw Error(result.error || 'Unable to save copy.');
-    const target = shared ? '/entries/' + result.entry_id + '?board=tc' : '/my-board/' + result.id;
-    boardResult(shared ? 'Published to Whiteboard' : 'Saved to My board', link('Open',tc.prefix + target));
+    if (!response.ok || result.error) throw Error(result.error || 'Unable to save copy.');
+    return result;
   }
-  function copyTurn(text, shared) {
-    const dialog = $('board-editor'), save = $('board-save'), field = $('board-text');
-    $('board-heading').textContent = shared ? 'Whiteboard' : 'My board';
-    $('board-help').textContent = shared ? 'Review this copy. Everyone on your team can read what you publish.' :
-      'Private';
-    $('board-error').textContent = '';
-    field.value = text;
-    save.textContent = shared ? 'Publish to Whiteboard' : 'Save to My board';
-    const key = crypto.randomUUID();
-    $('board-cancel').onclick = () => dialog.close();
-    dialog.onclose = () => { field.value = ''; };
-    $('board-form').onsubmit = async event => {
-      event.preventDefault();
-      if (save.disabled || !field.value.trim()) return;
-      save.disabled = true;
-      try { await saveCopy(shared, field.value, key); dialog.close(); }
-      catch (error) { $('board-error').textContent = error.message; }
-      finally { save.disabled = false; }
-    };
-    dialog.showModal();
-    field.focus();
+  function copyTurn(text, shared, source) {
+    editBoardItem({
+      heading:shared ? 'Copy to Whiteboard' : 'Save to My board',
+      audience:shared ? 'Visible to the team' : 'Private',
+      submit:shared ? 'Publish to team' : 'Save', content:text,
+      draftKey:[tc.user, source, shared].join(':'),
+      preview:async content => (await boardAPI('/api/entries/render', {content})).html,
+      save:draft => shared ? createBoardItem(boardAPI, draft) :
+        boardAPI('/api/my-board', {action:'create', id:draft.key, title:boardTitle(draft), content:draft.content}),
+      saved:result => {
+        const target = shared ? '/entries/' + result.entry_id + '?board=tc' : '/my-board/' + result.id;
+        boardResult(shared ? 'Published to Whiteboard' : 'Saved to My board', link('Open',tc.prefix + target));
+      }
+    });
   }
   // Keep the highlight for this visit. Only acknowledge visible items after
   // the reader has had time to see them, even when several streams are pinned.
@@ -397,7 +386,7 @@
     if (tc) {
       for (const [label, shared] of [['Save to My board…', false], ['Copy to Whiteboard…', true]]) {
         const action = node('button',label);
-        action.onclick = () => { closeBoardMenu(); copyTurn(text, shared); };
+        action.onclick = () => { closeBoardMenu(); copyTurn(text, shared, source.id); };
         menu.append(action);
       }
     }

@@ -178,7 +178,7 @@ window.editBoardItem = function ({
     else dismiss();
   };
   dialog.onkeydown = e => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    if (!e.defaultPrevented && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
       commit();
     }
@@ -217,3 +217,12 @@ window.editBoardItem = function ({
   if (restored) status('Draft restored');
   if (storageError) status('Draft storage unavailable');
 };
+
+function boardTitle({title, content}) {
+  return title.trim() || Array.from(content.trim().split('\n')[0]).slice(0, 96).join('');
+}
+
+function createBoardItem(api, draft, metadata={}) {
+  return api('/api/entries', {kind:'note', slug:'board-' + draft.key,
+    state:{title:boardTitle(draft), content:draft.content, tags:['scroll-board'], metadata}});
+}

@@ -17,6 +17,88 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
   $('board-new').href = url() + '&new=1';
   $('board-new').hidden = !write;
   $('board-team').textContent = identity.team_name;
+  const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+  const legacyRef = /\n\n<!-- scroll-ref:[0-9a-f-]{36} -->\s*$/;
+  const preview = async content => (await api('/api/entries/render', {content})).html;
+  async function publish({title, content, key}, item, ref) {
+    if (item) {
+      // Preserve the private source reference on items written before metadata support.
+      const marker = item.state.content.match(legacyRef)?.[0] || '';
+      return api('/api/entries/update', {entry_id:item.entry_id, expected_revision:item.revision,
+        changes:{title, content:content + marker}});
+    }
+    return createBoardItem(api, {title, content, key}, uuid.test(ref) ? {scroll_ref:ref} : {});
+  }
+  function compose(item) {
+    const ref = incoming.get('ref');
+    editBoardItem({
+      heading:item ? 'Whiteboard · Edit item' : 'Whiteboard · New item',
+      audience:identity.team_name, submit:item ? 'Save changes' : 'Publish to team',
+      title:item?.state.title || '', revision:item?.revision,
+      content:item ? item.state.content.replace(legacyRef, '') : incoming.get('draft') || '',
+      draftKey:[identity.team_id, identity.participant_id, itemId || ref || 'new', item?.revision].join(':'),
+      preview, save:draft => publish(draft, item, ref),
+      saved:result => location.replace(url(result.entry_id)),
+      cancel:() => { if (!item) location.replace(url()); }
+    });
+  }
+  if (query.has('review')) {
+    $('board-new').hidden = true;
+    const receipt = incoming.get('receipt');
+    const key = incoming.get('key');
+    const entry = incoming.get('entry');
+    const title = incoming.get('title') || '';
+    const content = incoming.get('draft') || '';
+    if (!write) throw Error('Your team account cannot publish board items.');
+    if (!uuid.test(receipt) || !uuid.test(key) || !content.trim() || (entry && !uuid.test(entry))) {
+      $('board-message').textContent = 'No draft received.';
+      $('board-message').append(' ', link('Return to Scroll', 'https://etaverse.com/tjai/scroll/?session=_tcboard'));
+      return;
+    }
+    const finish = entry => {
+      const target = new URL('https://etaverse.com/tjai/scroll/?session=_tcboard');
+      target.hash = new URLSearchParams({boardReceipt:receipt, entry});
+      location.replace(target.href);
+    };
+    const actions = $('board-actions');
+    const back = node('button', 'Back to editing');
+    back.onclick = () => finish('');
+    actions.append(back);
+    let item;
+    if (entry) {
+      item = await api('/api/entries/read?' + new URLSearchParams({entry_id:entry,max_content_length:40000}));
+      if (!item.state.tags.includes('scroll-board') || item.state.status !== 'active')
+        throw Error('This item is no longer on the board.');
+      const original = link('Editing revision ' + item.revision + ' · ' + (item.state.title || 'Untitled item'), url(entry));
+      original.target = '_blank';
+      original.rel = 'noopener noreferrer';
+      $('board-message').append(original);
+      if (item.revision !== Number(incoming.get('revision'))) {
+        actions.append(link('Read latest revision', url(entry)));
+        throw Error('This item changed. Your draft is still in Scroll.');
+      }
+    }
+    const article = $('board-item');
+    if (title && !content.startsWith(title)) article.append(node('h2', title));
+    const body = node('div', '');
+    body.className = 'rendered';
+    article.append(body);
+    render(body, await preview(content));
+    const confirm = node('button', entry ? 'Save changes' : 'Publish to team');
+    confirm.className = 'primary';
+    actions.append(confirm, node('span', 'as ' + identity.name + ' · ' + identity.team_name));
+    confirm.onclick = async () => {
+      confirm.disabled = back.disabled = true;
+      try {
+        const result = await publish({title, content, key}, item, incoming.get('ref'));
+        finish(result.entry_id);
+      } catch (error) {
+        showError(error.message);
+        confirm.disabled = back.disabled = false;
+      }
+    };
+    return;
+  }
   if (itemId) {
     const item = await api('/api/entries/read?' + new URLSearchParams({entry_id:itemId, max_content_length:40000}));
     const {title, content, tags, status} = item.state;
@@ -35,7 +117,11 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
       catch { prompt('Copy Whiteboard link', target); }
     };
     actions.append(copy);
-    if (write) actions.append(link('Edit', prefix + '/entries/' + itemId));
+    if (write) {
+      const edit = node('button', 'Edit');
+      edit.onclick = () => compose(item);
+      actions.append(edit, link('History', prefix + '/entries/' + itemId));
+    }
     if (write && (identity.role === 'admin' || identity.participant_id === item.creator_id)) {
       const menu = $('board-menu');
       menu.hidden = false;
@@ -64,31 +150,8 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
     render(body, (await api('/api/entries/render', {content:text})).html);
     return;
   }
-  if (query.has('new') && write) {
-    $('board-new').hidden = true;
-    const form = $('board-create');
-    form.hidden = false;
-    $('board-audience').textContent = 'Review before sharing with everyone on ' + identity.team_name + '.';
-    const input = $('board-text');
-    input.value = incoming.get('draft') || '';
-    input.focus();
-    const ref = incoming.get('ref');
-    const metadata = /^[a-f0-9-]{36}$/.test(ref || '') ? {scroll_ref:ref} : {};
-    const slug = 'board-' + crypto.randomUUID();
-    form.onsubmit = async e => {
-      e.preventDefault();
-      const content = input.value;
-      if (!content.trim() || $('board-save').disabled) return;
-      $('board-save').disabled = true;
-      try {
-        const title = $('board-title').value.trim() || content.trim().split('\n')[0].slice(0,96);
-        const saved = await api('/api/entries', {kind:'note', slug, state:{title, content, tags:['scroll-board'], metadata}});
-        location.replace(url(saved.entry_id));
-      } catch (e) { showError(e.message); $('board-save').disabled = false; }
-    };
-    return;
-  }
-  const more = $('board-more');
+  if (query.has("new") && write) return compose();
+  const more = $("board-more");
   let offset = 0;
   async function list() {
     more.disabled = true;
@@ -127,41 +190,19 @@ async function personalBoard({api,prefix,identity,showError,render,id}) {
   $('board-new').href = home + '?new=1';
   $('board-new').hidden = false;
   $('board-team').textContent = 'Private';
-  const form = $('board-create'), submit = $('board-save');
-  const title = $('board-title'), text = $('board-text');
   function compose(note, copy=false) {
-    $('board-new').hidden = true;
-    actions.hidden = $('board-item').hidden = true;
-    form.hidden = false;
-    $('board-audience').hidden = !copy;
-    if (copy) $('board-audience').textContent = 'Review this copy for everyone on ' + identity.team_name + '. Your original will stay private.';
-    submit.textContent = copy ? 'Publish copy to Whiteboard' : 'Save to My board';
-    title.value = note?.title || '';
-    text.value = note?.content || '';
-    const cancel = document.createElement('a');
-    cancel.href = note ? url(note.id) : home;
-    cancel.textContent = 'Cancel';
-    form.append(' ', cancel);
-    text.focus();
-    const key = crypto.randomUUID();
-    form.onsubmit = async e => {
-      e.preventDefault();
-      if (submit.disabled || !text.value.trim()) return;
-      submit.disabled = true;
-      const content = text.value;
-      const heading = title.value.trim() || content.trim().split('\n')[0].slice(0,96);
-      try {
-        if (copy) {
-          const result = await api('/api/entries', {kind:'note',slug:'board-'+key,
-            state:{title:heading,content,tags:['scroll-board']}});
-          location.replace(prefix + '/entries/' + result.entry_id + '?board=tc');
-        } else {
-          const saved = await api('/api/my-board',{action:note?'edit':'create',id:note?.id || key,
-            revision:note?.revision || 0, title:heading, content});
-          location.replace(url(saved.id));
-        }
-      } catch (error) { showError(error.message); submit.disabled = false; }
-    };
+    editBoardItem({
+      heading:copy ? 'Copy to Whiteboard' : note ? 'My board · Edit item' : 'My board · New item',
+      audience:copy ? identity.team_name : 'Private', submit:copy ? 'Publish to team' : 'Save',
+      title:note?.title, content:note?.content, revision:copy ? undefined : note?.revision,
+      draftKey:[identity.team_id, identity.participant_id, note?.id || 'new', note?.revision, copy].join(':'),
+      preview:async content => (await api('/api/entries/render', {content})).html,
+      save:draft => copy ? createBoardItem(api, draft) :
+        api('/api/my-board', {action:note ? 'edit' : 'create', id:note?.id || draft.key,
+          title:boardTitle(draft), content:draft.content, revision:note?.revision || 0}),
+      saved:result => location.replace(copy ? prefix + '/entries/' + result.entry_id + '?board=tc' : url(result.id)),
+      cancel:() => { if (!note) location.replace(home); }
+    });
   }
   if (id) {
     const note = await api('/api/my-board?id=' + id);
