@@ -95,7 +95,12 @@ body:has(#composer:not([hidden]))::after { content: ""; flex: 0 0 var(--composer
 #prompt-text:focus, #prompt-session:focus-visible { outline: 1px solid var(--link) }
 #prompt-send { background: #253c51; color: #bcddff; border-color: #699aca; padding-inline: 14px }
 #prompt-send:enabled:hover { background: #33516e }
-#prompt-status { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere }
+#prompt-info { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 18px;
+  color: var(--muted); overflow-wrap: anywhere }
+#prompt-info:not(:has(span:not([hidden]))) { display: none }
+#prompt-state[data-state=active] { color: #7ee39b }
+#prompt-state[data-state=idle] { color: #ffc35c }
+#prompt-state[data-state=offline] { color: #ffb19a }
 #prompt-status.warning { color: #ffd393 }
 @media (max-width: 600px) {
   #composer { padding-inline: 7px; grid-template-columns: minmax(0,1fr) auto }

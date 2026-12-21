@@ -7,6 +7,8 @@ window.scrollComposer = function ({refresh, resize}) {
   const picker = $('prompt-session'), field = $('prompt-text'), send = $('prompt-send');
   const status = $('prompt-status');
   const key = 'scroll-draft:' + location.pathname + ':' + config.dataset.user;
+  const destinationKey = key + ':destination';
+  const state = $('prompt-state');
   const menu = $('prompt-options'), wrapper = $('prompt-picker');
   const recentKey = 'scroll-recent:' + location.pathname + ':' + config.dataset.user;
   let target = '', label = '', manual = false, scope, choices = [], items = [];
@@ -65,6 +67,13 @@ window.scrollComposer = function ({refresh, resize}) {
   }
   function controls() {
     const chosen = choices.find(s => s.id === target);
+    const value = chosen ? chosen.state || 'unknown' : 'offline';
+    const activityLabel = {active:'Working', idle:'Idle', offline:'Offline'}[value] || 'State unknown';
+    const summary = target ? (chosen?.name || label) + ' · ' + activityLabel : '';
+    state.hidden = !summary;
+    state.dataset.state = value;
+    state.title = 'Last reported session activity. Updates can take about 30 seconds.';
+    if (state.textContent !== summary) state.textContent = summary;
     send.disabled = pending || !chosen || !field.value.trim();
     picker.disabled = pending;
     field.readOnly = pending;
@@ -92,6 +101,10 @@ window.scrollComposer = function ({refresh, resize}) {
     else label = '';
     const title = target ? label + (selected ? '' : ' · offline') : 'Choose session';
     if (picker.textContent !== title) picker.textContent = title;
+    try {
+      if (target) sessionStorage.setItem(destinationKey, JSON.stringify({target, label}));
+      else sessionStorage.removeItem(destinationKey);
+    } catch { /* The picker also works without tab storage. */ }
     controls();
   }
   function closeMenu() {
@@ -224,6 +237,18 @@ window.scrollComposer = function ({refresh, resize}) {
     scope(ids) {
       const next = ids.length === 1 ? ids[0] : '';
       if (next !== scope && !field.value && !pending) manual = false;
+      // Only a reload reopens an empty composer on its previous destination.
+      // Following a new Scroll link still defaults to that link's session.
+      if (scope === undefined && !field.value &&
+          performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+        try {
+          const saved = JSON.parse(sessionStorage.getItem(destinationKey));
+          if (saved?.target) {
+            ({target, label} = saved);
+            manual = true;
+          }
+        } catch { /* Fall back to the selected stream. */ }
+      }
       scope = next;
       populate();
     },
