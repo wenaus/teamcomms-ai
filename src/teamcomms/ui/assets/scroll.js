@@ -702,7 +702,7 @@
   function classification(id, item) {
     return {
       initial:item?.labels || {topic:'',tags:[]},
-      audience:id === '_tcboard' ? 'Visible to the team' : 'Private',
+      team:id === '_tcboard',
       choices:() => saveNote({action:'label_choices', board:id})
     };
   }
@@ -711,7 +711,7 @@
     top.append(group);
     const config = classification(row.session, row);
     const shared = row.session === '_tcboard';
-    window.boardLabels(group, config.initial, {...config, submit:shared ? 'Review…' : 'Save',
+    window.boardLabels(group, config.initial, {...config,
       apply:async (labels, info) => {
         const result = shared ? await reviewOnTeam({key:crypto.randomUUID(), labels, labelsOnly:true},
           row, null, null, text => { info.textContent = text; }, info) :
@@ -787,12 +787,14 @@
     const states = new Map();
     for (const s of targets || []) {
       // A display name may span multiple native sessions. Any active one
-      // means working. Only show idle if all the live receivers agree.
+      // means working. Grey the group only if none of them is responsive.
       for (const id of [s.name, s.native_id]) {
+        if (!id) continue;
         const previous = states.get(id);
-        if (previous === 'active' || s.state === 'active') states.set(id, 'active');
-        else if ((!previous || previous === 'idle') && s.state === 'idle') states.set(id, 'idle');
-        else states.set(id, 'unknown');
+        if (previous === 'active') continue;
+        if (s.state === 'unresponsive' && previous) continue;
+        if (!previous || previous === 'unresponsive' || s.state === 'active') states.set(id, s.state || 'unknown');
+        else if (previous !== s.state) states.set(id, 'unknown');
       }
     }
     const changed = states.size !== sessionStates.size ||
@@ -814,9 +816,10 @@
       b.classList.toggle('agent', s.kind === 'agent');
       b.title = team ? 'All TeamComms' : [s.kind === 'agent' && 'Agent', s.host, id].filter(Boolean).join(' · ');
       const state = team ? null : sessionStates.get(id);
-      if (state === 'active' || state === 'idle') {
+      const status = {active:'Working', idle:'Idle', unresponsive:'Unresponsive'}[state];
+      if (status) {
         b.dataset.state = state;
-        b.title += state === 'active' ? ' · Working' : ' · Idle';
+        b.title += ' · ' + status;
       } else delete b.dataset.state;
       b.title += pinned.has(id) ? '\nPinned · click to remove' : '\nDouble-click or Shift+Enter to pin';
       if (s.latest) {
@@ -1680,7 +1683,7 @@
   });
   main.addEventListener('scrollend', remember);
   function poll() {
-    if (!document.hidden && !document.querySelector('dialog[open]') && !topicUI?.editing() && getSelection().isCollapsed &&
+    if (!document.hidden && !document.querySelector('dialog[open], .board-picker') && !topicUI?.editing() && getSelection().isCollapsed &&
         !$('board-menu').matches(':popover-open')) load('poll');
   }
   document.addEventListener('visibilitychange', poll);

@@ -191,8 +191,10 @@ window.scrollComposer = function ({refresh, resize, noticeChanged}) {
     if (state.textContent !== summary) state.textContent = summary;
     send.disabled = pending || !chosen || chosen.state === 'unresponsive' || !field.value.trim();
     picker.disabled = pending;
+    picker.dataset.state = target ? value : '';
     field.readOnly = pending;
-    const hint = !chosen ? 'Choose a live session' : team ? 'Review as yourself in a new tab' : chosen.delivery === 'codex_app_server'
+    const hint = !chosen ? 'Choose a live session' : value === 'unresponsive' ? 'Session is unresponsive'
+      : team ? 'Review as yourself in a new tab' : chosen.delivery === 'codex_app_server'
       ? 'Start a turn or steer the current turn' : chosen.delivery === 'claude_socket'
       ? 'Send at the next turn boundary' : 'Queue for the next input';
     picker.title = chosen ? label + ' · ' + hint : hint;
@@ -213,7 +215,7 @@ window.scrollComposer = function ({refresh, resize, noticeChanged}) {
     if (selected) {
       label = selected[1];
       if (!teamId(target)) remember(target);
-    } else if (target) items.push([target, label + ' · offline']);
+    } else if (target) items.push([target, label]);
     else label = '';
     const title = target ? label + (selected ? '' : ' · offline') : 'Choose session';
     if (picker.textContent !== title) picker.textContent = title;
@@ -222,6 +224,20 @@ window.scrollComposer = function ({refresh, resize, noticeChanged}) {
       else sessionStorage.removeItem(destinationKey);
     } catch { /* The picker also works without tab storage. */ }
     controls();
+    if (!menu.hidden) updateOptions();
+  }
+  function updateOptions() {
+    // Reflect status changes without moving an open menu under the pointer.
+    for (const option of menu.children) {
+      const id = option.value;
+      const session = choices.find(s => s.id === id);
+      const activity = session ? session.state || 'unknown' : 'offline';
+      option.dataset.state = activity;
+      option.disabled = !session;
+      option.setAttribute('aria-checked', String(id === target));
+      option.textContent = option.dataset.label + (activity === 'unresponsive' ? ' · Unresponsive'
+        : !session ? ' · offline' : '');
+    }
   }
   function closeMenu() {
     menu.hidden = true;
@@ -248,11 +264,10 @@ window.scrollComposer = function ({refresh, resize, noticeChanged}) {
       const option = document.createElement('button');
       option.type = 'button';
       option.setAttribute('role', 'menuitemradio');
-      option.setAttribute('aria-checked', String(id === target));
+      option.value = id;
+      option.dataset.label = title;
       option.tabIndex = -1;
-      option.textContent = title;
       if (teamId(id)) option.className = 'team-option';
-      option.disabled = !choices.some(s => s.id === id);
       option.onclick = () => {
         closeMenu();
         if (!choices.some(s => s.id === id)) return;
@@ -269,6 +284,7 @@ window.scrollComposer = function ({refresh, resize, noticeChanged}) {
       };
       menu.append(option);
     }
+    updateOptions();
     if (!items.length) menu.textContent = 'No live sessions';
     menu.hidden = false;
     picker.setAttribute('aria-expanded', 'true');

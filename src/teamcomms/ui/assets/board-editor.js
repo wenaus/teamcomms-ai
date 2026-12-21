@@ -85,7 +85,7 @@ window.editBoardItem = function ({
   function drawLabels() {
     if (!classification) return;
     $('be-labels').hidden = false;
-    window.boardLabels($('be-labels'), labels, {...classification, submit:'Apply', apply:value => {
+    window.boardLabels($('be-labels'), labels, {...classification, draft:true, apply:value => {
       labels = value;
       drawLabels();
       changed();

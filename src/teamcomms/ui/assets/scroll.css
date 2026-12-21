@@ -58,6 +58,7 @@ article[aria-current=true] { outline: 1px solid #ffdb92; outline-offset: -1px }
 #sessions .agent[aria-pressed=true] { color: #e2d5fc; border-color: #b9a0e8; background: #3b3251 }
 #sessions button:not(.agent)[data-state=active] { background: #20382c; color: #91e7ae }
 #sessions button:not(.agent)[data-state=idle] { background: #3b3020; color: #ffd082 }
+#sessions button[data-state=unresponsive][aria-pressed] { background: #292929; color: #aaa }
 #sessions button:not(.agent)[data-state]:hover { border-color: currentColor }
 #sessions button:not(.agent)[data-state] time { color: inherit }
 #sessions button:not(.agent)[data-state][aria-pressed=true] { border-color: #93c9ff; box-shadow: inset 0 0 0 1px #93c9ff }
@@ -110,6 +111,9 @@ body:has(#composer:not([hidden]))::after { content: ""; flex: 0 0 var(--composer
 #prompt-state[data-state=active] { color: #7ee39b }
 #prompt-state[data-state=idle] { color: #ffc35c }
 #prompt-state[data-state=offline] { color: #ffb19a }
+#prompt-state[data-state=unresponsive], #prompt-session[data-state=unresponsive],
+#prompt-options button[data-state=unresponsive] { color: #aaa }
+#prompt-options button[data-state=unresponsive][aria-checked=true] { background: #343434 }
 #prompt-status.warning { color: #ffd393 }
 @media (max-width: 600px) {
   #composer { padding-inline: 7px; grid-template-columns: minmax(0,1fr) auto }

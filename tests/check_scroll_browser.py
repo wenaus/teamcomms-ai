@@ -83,6 +83,7 @@ def check():
                             dict(name='Reader', online=2, latest=turns[-1]['time'])])
             rendered = scroll.render_turns([dict(t) for t in values[start:end]], QueryParams(url.query))
             route.fulfill(json={'turns':rendered, 'sessions':sessions,
+                                'promptTargets':[dict(name='analysis', native_id='a', state='unresponsive')],
                                 'before':start > 0, 'after':end < len(values)})
         else:
             route.abort()
@@ -97,6 +98,9 @@ def check():
         page.goto('https://scroll.test/scroll')
         expect(page.locator('article')).to_have_count(6)
         expect(page.locator('#count')).to_have_text('6 turns')
+        unavailable = page.locator('#sessions button[data-state=unresponsive]')
+        expect(unavailable).to_contain_text('analysis')
+        expect(unavailable).to_be_enabled()
         expect(page.locator('#days')).to_have_value('1')
         for width in (1280, 420, 520):
             page.set_viewport_size({'width':width, 'height':770})
@@ -466,7 +470,6 @@ def check():
         expect(page.locator('#board-delete-item')).to_be_visible()
         page.click('#be-labels .bl-topic')
         page.click('.bl-options button')
-        page.click('.bl-apply')
         expect(page.locator('#be-labels .bl-topic')).to_have_text('Calibration')
         page.once('dialog', lambda d: d.accept())
         page.click('#board-cancel')
