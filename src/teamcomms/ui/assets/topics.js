@@ -55,6 +55,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
         source.title = 'Open the source conversation';
         source.setAttribute('aria-label', source.title + ' · ' + ref.title);
         group.append(a, source);
+        timeline?.bindReference(group, ref);
         fragment.append(group);
       }
     }
@@ -182,7 +183,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     input.focus();
   }
   function chip(t, selected) {
-    const b = button(t.name, () => open(selected ? '' : t.id));
+    const b = button(t.name, () => open(selected && !dataForTopic?.interval ? '' : t.id));
     b.title = t.count + ' turns · ' + (t.auto ? 'Discovered' : 'Edited') + ' · Drag onto a turn';
     b.draggable = true;
     b.ondragstart = e => {
@@ -196,7 +197,9 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
   }
   function draw() {
     if (timeline && activity) {
-      return timeline.plot({band, data:activity, items:listed, current, all,
+      const focus = current && !activity.interval;
+      const items = focus ? [topics.get(current)].filter(Boolean) : listed;
+      return timeline.plot({band, data:activity, items, current, all:!focus && all,
         toggle:() => { all = !all; draw(); }, redraw:draw,
         add:button('+ Topic', () => editor(), 'Create a topic and drag the name onto a turn')});
     }
@@ -218,7 +221,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     editing: () => dialog.open || !!dragging || timeline?.browsing(),
     update(data, id) {
       if (!data) return;
-      if (current !== id || data.interval?.first !== dataForTopic?.interval?.first)
+      if (!dataForTopic || current !== id || data.interval?.first !== dataForTopic?.interval?.first)
         display = data.interval ? '' : 'artifacts';
       const next = JSON.stringify([id, data]);
       if (next === signature || dragging) return;
@@ -267,7 +270,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
       for (const item of row.subjects || []) {
         const t = topics.get(item.id);
         if (!t) continue;
-        const b = button(t.name, () => open(t.id === current ? '' : t.id));
+        const b = button(t.name, () => open(t.id === current && !dataForTopic?.interval ? '' : t.id));
         if (timeline) b.style.color = timeline.color(t.id);
         b.className = 'subject' + (item.explicit ? ' assigned' : '');
         b.title = item.explicit ? 'Assigned' : 'Suggested · ' + item.reason;

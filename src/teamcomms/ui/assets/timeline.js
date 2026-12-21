@@ -55,6 +55,28 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
   // A marker represents the references that fit at this point on the time axis.
   // Regroup on resize so close neighbors can separate in a narrower time window.
   let artifactResize, hideTimer, owner;
+  const markerByRef = new Map();
+  const referenceKey = ref => ref.turn + ' ' + ref.url;
+  function bindReference(item, ref) {
+    const key = referenceKey(ref);
+    item.dataset.reference = key;
+    const mark = on => markerByRef.get(key)?.classList.toggle('ref-match', on);
+    item.onmouseenter = item.onfocusin = () => mark(true);
+    item.onmouseleave = item.onfocusout = () => mark(false);
+  }
+  function markReferences(marker) {
+    const list = document.getElementById('links');
+    let first;
+    for (const item of list.querySelectorAll('.product')) {
+      const match = !!marker && markerByRef.get(item.dataset.reference) === marker;
+      item.classList.toggle('ref-match', match);
+      if (match && !first) first = item;
+    }
+    if (first) {
+      const box = list.getBoundingClientRect(), target = first.getBoundingClientRect();
+      if (target.top < box.top || target.bottom > box.bottom) list.scrollTop += target.top - box.top;
+    }
+  }
   const menu = node('div', undefined, 'time-artifacts');
   menu.id = 'time-artifacts';
   menu.popover = 'auto';
@@ -63,8 +85,12 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
   function dismiss() {
     clearTimeout(hideTimer);
     if (browsing()) menu.hidePopover();
+    markReferences(null);
     owner = null;
   }
+  menu.onbeforetoggle = e => {
+    if (e.newState === 'closed') markReferences(null);
+  };
   function deferHide() {
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => {
@@ -75,6 +101,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
   menu.onmouseleave = menu.onfocusout = deferHide;
   function preview(marker, group) {
     clearTimeout(hideTimer);
+    markReferences(marker);
     if (owner === marker && browsing()) return;
     owner = marker;
     menu.replaceChildren();
@@ -86,7 +113,8 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
     if (!browsing()) menu.showPopover({source:marker});
     const box = marker.getBoundingClientRect();
     menu.style.left = Math.max(4, Math.min(box.left, innerWidth-menu.offsetWidth-6)) + 'px';
-    menu.style.top = (box.bottom+menu.offsetHeight+5 <= innerHeight ? box.bottom+2 :
+    const below = Math.max(box.bottom, document.getElementById('links').getBoundingClientRect().bottom);
+    menu.style.top = (below+menu.offsetHeight+5 <= innerHeight ? below+2 :
       Math.max(4, box.top-menu.offsetHeight-2)) + 'px';
     menu.scrollTop = 0;
   }
@@ -101,6 +129,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
       if (!pixels || pixels === previousWidth) return;
       previousWidth = pixels;
       dismiss();
+      markerByRef.clear();
       const groups = [];
       for (const ref of refs) {
         const x = Math.max(9, Math.min(pixels-9, pixels*(ref.stamp-start)/width));
@@ -112,11 +141,13 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
         const single = group.length === 1;
         const marker = single ? productLink(group[0].url, '+') : node('button', '+');
         if (!marker) continue;
+        for (const ref of group) markerByRef.set(referenceKey(ref), marker);
         marker.className = 'artifact-marker';
         marker.removeAttribute('title');
         marker.setAttribute('aria-label', group.map(r => r.title).join(' · '));
         marker.style.left = x + 'px';
         marker.onmouseenter = () => preview(marker, group);
+        marker.onfocus = () => markReferences(marker);
         marker.onmouseleave = marker.onblur = deferHide;
         if (!single) {
           marker.setAttribute('aria-controls', menu.id);
@@ -135,6 +166,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
   function plot({band, data, items, current, all, toggle, add, redraw}) {
     artifactResize?.disconnect();
     dismiss();
+    markerByRef.clear();
     const {start, end, lanes, artifacts = []} = data.timeline;
     const width = end - start;
     const now = Math.ceil(Date.now()/60000)*60;
@@ -414,7 +446,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
       : day(startAt) + ' ' + minute(startAt) + ' – Live';
     return defaultText + ' · ' + hours + 'h';
   }
-  return {plot, browsing, track, color, boundary, mark, restore, parameters, title, showPicker, label,
+  return {plot, browsing, bindReference, track, color, boundary, mark, restore, parameters, title, showPicker, label,
     fixed:() => Boolean(interval || until),
     select(span) { active = span; }};
 };

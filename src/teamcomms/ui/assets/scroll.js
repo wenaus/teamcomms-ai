@@ -81,7 +81,10 @@
   }
   const topicUI = window.scrollTopics?.({
     node, link, go, readingTime,
-    open: id => navigate(address('', '', id ? [] : selected, false, {topic:id})),
+    open: id => {
+      const streams = [...selected].filter(s => !['board', 'teamcomms'].includes(names.get(s)?.kind));
+      navigate(address('', '', id ? streams : selected, false, {topic:id}));
+    },
     reload(reset) {
       if (reset) history.replaceState(history.state, '', address('', query));
       else remember();
@@ -1033,7 +1036,7 @@
       for (const [id, s] of Object.entries(data.sessions)) {
         if ((!dir || poll) && (!selected.size || selected.has(id))) latest = Math.max(latest, s.latest || 0);
         const previous = names.get(id);
-        if (previous && previous.latest > s.latest && s.kind !== 'board') continue;
+        if (dir && previous && previous.latest > s.latest && s.kind !== 'board') continue;
         if (!previous || previous.latest !== s.latest || previous.count !== s.count || previous.lastEntry !== s.lastEntry || previous.name !== s.name || previous.kind !== s.kind || previous.unread !== s.unread ||
             JSON.stringify(previous.people) !== JSON.stringify(s.people)) changed = true;
         names.set(id, s);

@@ -225,6 +225,7 @@ article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
 #links .product { display: inline-flex; max-width: 100%; align-items: stretch }
 #links .product a:first-child { border-radius: 4px 0 0 4px }
 #links .product a:last-child { flex: none; padding-inline: 6px; border-radius: 0 4px 4px 0; border-left: 0 }
+#links .product:is(.ref-match,:hover,:focus-within) a { background: #244c43; color: white; border-color: var(--mint) }
 
 #live::after { content: " ▾"; opacity: .75 }
 #time-picker { background: #202328; color: inherit; border: 1px solid #596471; border-radius: 6px;
@@ -272,7 +273,8 @@ header:has(#topic-row:not([hidden]) .topic-lanes) { max-height: 75dvh }
 .artifact-lane .artifact-marker { position: absolute; top: 50%; transform: translate(-50%,-50%);
   text-align: center; font: bold 16px/18px monospace; color: var(--mint); background: #202328;
   width: 18px; height: 18px; min-height: 0; padding: 0; border: none; border-radius: 3px }
-.artifact-lane .artifact-marker:is(:hover,:focus-visible) { background: #345249; text-decoration: none }
+.artifact-lane .artifact-marker:is(:hover,:focus-visible,.ref-match) {
+  color: #10251e; background: var(--mint); text-decoration: none }
 .time-artifacts { position: fixed; inset: auto; margin: 0; padding: 4px 8px;
   background: #20262d; color: inherit; border: 1px solid #596471; border-radius: 5px;
   box-shadow: 0 4px 16px #0009; max-width: min(590px, 96vw); max-height: 42vh; overflow: auto }
