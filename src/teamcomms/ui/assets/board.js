@@ -20,14 +20,35 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
   const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
   const legacyRef = /\n\n<!-- scroll-ref:[0-9a-f-]{36} -->\s*$/;
   const preview = async content => (await api('/api/entries/render', {content})).html;
-  async function publish({title, content, key}, item, ref) {
+  const labelsFor = state => ({
+    topic:state.metadata?.scroll_topic || '', tags:state.tags.filter(tag => tag !== 'scroll-board')
+  });
+  const canDelete = item => write && (identity.role === 'admin' || identity.participant_id === item.creator_id);
+  function showLabels(container, labels) {
+    if (labels) container.append(node('p', 'Topic · ' + (labels.topic || 'None') +
+      '     Tags · ' + (labels.tags.join(' · ') || 'None')));
+  }
+  async function publish({title, content, key, labels, labelsOnly}, item, ref) {
+    const metadata = item ? {...item.state.metadata} : uuid.test(ref) ? {scroll_ref:ref} : {};
+    if (labels) {
+      if (labels.topic) metadata.scroll_topic = labels.topic;
+      else delete metadata.scroll_topic;
+    }
     if (item) {
       // Preserve the private source reference on items written before metadata support.
       const marker = item.state.content.match(legacyRef)?.[0] || '';
-      return api('/api/entries/update', {entry_id:item.entry_id, expected_revision:item.revision,
-        changes:{title, content:content + marker}});
+      const changes = labelsOnly ? {} : {title, content:content + marker};
+      if (labels) Object.assign(changes, {metadata, tags:['scroll-board', ...labels.tags]});
+      return api('/api/entries/update', {entry_id:item.entry_id, expected_revision:item.revision, changes});
     }
-    return createBoardItem(api, {title, content, key}, uuid.test(ref) ? {scroll_ref:ref} : {});
+    return createBoardItem(api, {title, content, key, labels}, metadata);
+  }
+  function postComment(item, key, content) {
+    return api('/api/entries', {
+      kind:'note', slug:'comment-' + key,
+      state:{title:'Comment on ' + (item.state.title || 'board item').slice(0, 210), content,
+        tags:['scroll-comment'], relations:[{entry_id:item.entry_id, revision:item.revision, relation:'comment'}]}
+    });
   }
   function compose(item) {
     const ref = incoming.get('ref');
@@ -48,10 +69,22 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
     const key = incoming.get('key');
     const entry = incoming.get('entry');
     const restore = incoming.has('restore') ? Number(incoming.get('restore')) : null;
+    const comment = incoming.get('comment');
+    const deleting = incoming.get('delete') === '1';
+    const labelsOnly = incoming.get('labelsOnly') === '1';
+    let labels = incoming.has('labels') ? JSON.parse(incoming.get('labels')) : null;
+    if (labels && (typeof labels.topic !== 'string' || labels.topic.length > 80 ||
+        !Array.isArray(labels.tags) || labels.tags.length > 49 ||
+        labels.tags.some(tag => typeof tag !== 'string' || !tag.trim() || tag.length > 80 ||
+          ['scroll-board','scroll-comment'].includes(tag.toLowerCase())))) throw Error('Invalid topic or tags.');
     let title = incoming.get('title') || '';
     let content = incoming.get('draft') || '';
     if (!write) throw Error('Your team account cannot publish board items.');
-    const valid = restore === null ? content.trim() && (!entry || uuid.test(entry)) :
+    const valid = comment ? uuid.test(entry) && !deleting && !labelsOnly && !labels && restore === null &&
+      (comment === 'post' ? content.trim() : uuid.test(comment)) :
+      deleting || labelsOnly ? uuid.test(entry) && restore === null &&
+      (deleting ? !labelsOnly && !labels : !!labels) :
+      restore === null ? content.trim() && (!entry || uuid.test(entry)) :
       uuid.test(entry) && Number.isSafeInteger(restore) && restore > 0;
     if (!uuid.test(receipt) || !uuid.test(key) || !valid) {
       $('board-message').textContent = 'No draft received.';
@@ -80,6 +113,29 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
         actions.append(link('Read latest revision', url(entry)));
         throw Error('This item changed. Your draft is still in Scroll.');
       }
+      if (comment) {
+        title = comment === 'post' ? 'Post this comment to the team?' : 'Delete this comment?';
+        if (comment !== 'post') {
+          const record = await api('/api/entries/read?' + new URLSearchParams({
+            entry_id:comment, max_content_length:40000
+          }));
+          if (record.creator_id !== identity.participant_id || record.state.status !== 'active' ||
+              record.revision !== Number(incoming.get('commentRevision')) ||
+              !record.state.tags.includes('scroll-comment') || record.state.tags.includes('scroll-board') ||
+              !record.state.relations.some(r => r.entry_id === entry && r.relation === 'comment'))
+            throw Error('Comment changed or unavailable to this account.');
+          content = record.state.content;
+        }
+      }
+      if (deleting || labelsOnly) {
+        title = item.state.title;
+        content = item.state.content.replace(legacyRef, '');
+      }
+      if (deleting) {
+        if (!canDelete(item)) throw Error('Only the owner or a team admin can delete this item.');
+        $('board-message').append(node('p',
+          'Delete this item from the TC board for everyone? Its history and source will remain.'));
+      }
       if (restore !== null) {
         if (restore >= item.revision) throw Error('Select an earlier revision.');
         const {state} = await api('/api/entries/read?' + new URLSearchParams({
@@ -87,6 +143,7 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
         }));
         if (!state.tags.includes('scroll-board') || state.status !== 'active')
           throw Error('This revision was not on the board.');
+        labels = labelsFor(state);
         title = state.title;
         content = state.content.replace(legacyRef, '');
         $('board-message').append(node('p',
@@ -96,20 +153,33 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
     }
     const article = $('board-item');
     if (title && !content.startsWith(title)) article.append(node('h2', title));
+    showLabels(article, labels);
     const body = node('div', '');
     body.className = 'rendered';
     article.append(body);
     render(body, await preview(content));
-    const confirm = node('button', restore ? 'Restore v' + restore + ' as v' + (item.revision + 1) :
+    const confirm = node('button', comment ? (comment === 'post' ? 'Post comment' : 'Delete comment') :
+      deleting ? 'Delete for everyone' :
+      restore ? 'Restore v' + restore + ' as v' + (item.revision + 1) :
       entry ? 'Save changes' : 'Publish to team');
     confirm.className = 'primary';
     actions.append(confirm, node('span', 'as ' + identity.name + ' · ' + identity.team_name));
     confirm.onclick = async () => {
       confirm.disabled = back.disabled = true;
       try {
-        const result = restore ? await api('/api/entries/restore', {
+        if (comment) {
+          const result = comment === 'post' ? await postComment(item, key, content) :
+            await api('/api/entries/update', {
+            entry_id:comment, expected_revision:Number(incoming.get('commentRevision')), changes:{status:'archived'}
+          });
+          finish(result.entry_id);
+          return;
+        }
+        const result = deleting ? await api('/api/entries/update', {
+          entry_id:entry, expected_revision:item.revision, changes:{status:'archived'}
+        }) : restore ? await api('/api/entries/restore', {
           entry_id:entry, expected_revision:item.revision, revision:restore
-        }) : await publish({title, content, key}, item, incoming.get('ref'));
+        }) : await publish({title, content, key, labels, labelsOnly}, item, incoming.get('ref'));
         finish(result.entry_id);
       } catch (error) {
         showError(error.message);
@@ -135,13 +205,28 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
       try { await navigator.clipboard.writeText(target); copy.textContent = 'Copied'; }
       catch { prompt('Copy Whiteboard link', target); }
     };
-    actions.append(copy);
+    const comments = node('button', 'Comments');
+    const read = offset => api('/api/entries/comments?' + new URLSearchParams({entry_id:itemId, offset}));
+    comments.onclick = () => window.boardComments({
+      id:itemId, boardTitle:title, text:content, boardVersion:item.revision
+    }, {
+      read, shared:true, direct:true, writable:write, user:identity.participant_id, preview,
+      change:async data => {
+        if (data.action === 'post_comment') await postComment(item, data.key, data.text);
+        else await api('/api/entries/update', {
+          entry_id:data.comment, expected_revision:data.commentRevision, changes:{status:'archived'}
+        });
+        return read(0);
+      },
+      update:count => { comments.textContent = 'Comments · ' + count; }
+    });
+    actions.append(comments, copy);
     if (write) {
       const edit = node('button', 'Edit');
       edit.onclick = () => compose(item);
       actions.append(edit, link('History', prefix + '/entries/' + itemId));
     }
-    if (write && (identity.role === 'admin' || identity.participant_id === item.creator_id)) {
+    if (canDelete(item)) {
       const menu = $('board-menu');
       menu.hidden = false;
       // A link may reveal the action. Only an explicit click and confirmation can write.
@@ -162,6 +247,8 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
     }
     const article = $('board-item');
     if (title && !content.startsWith(title)) article.append(node('h2', title));
+    const labels = labelsFor(item.state);
+    if (labels.topic || labels.tags.length) showLabels(article, labels);
     const body = document.createElement('div');
     body.className = 'rendered';
     article.append(body);

@@ -42,6 +42,8 @@ BOARD_TAG = "scroll-board"
 
 def _board_access(actor, entry, state):
     """Protect removal by status change, retagging, restore or a batch edit."""
+    if "scroll-comment" in entry.state["tags"] and entry.created_by_id != actor.participant_id:
+        raise AccessError("Only the comment author can change this comment")
     if (entry.state["status"] == "active" and BOARD_TAG in entry.state["tags"]
             and (state.status != "active" or BOARD_TAG not in state.tags)
             and entry.created_by_id != actor.participant_id):
@@ -138,6 +140,25 @@ def restore_entry(actor, request):
     entry.revision += 1
     entry.save(update_fields=["state", "revision", "modified_at"])
     return _summary(entry, _snapshot(entry, actor, references, restored_from=previous))
+
+
+def board_comments(actor, request):
+    from teamcomms.ui.rendering import render_body
+    actor.require("entries:read")
+    item = _entry(actor, request.entry_id)
+    if BOARD_TAG not in item.state["tags"] or item.state["status"] != "active":
+        raise AccessError("Board item unavailable", 404)
+    refs = RevisionReference.objects.filter(
+        target_entry=item, relation="comment", target_revision__isnull=False,
+        source__entry__team_id=actor.team_id, source__entry__revision=F("source__number"),
+        source__state__status="active", source__state__tags__contains=["scroll-comment"]
+    ).select_related("source__author", "source__entry", "target_revision").order_by("-source__created_at", "-pk")
+    page = list(refs[request.offset:request.offset + request.limit + 1])
+    return dict(count=refs.count(), more=len(page) > request.limit, items=[
+        dict(id=str(r.source.entry_id), author=r.source.author.name, timestamp=r.source.created_at.isoformat(),
+             html=render_body(r.source.state["content"]), version=r.target_revision.number,
+             revision=r.source.number, canDelete=r.source.entry.created_by_id == actor.participant_id)
+        for r in page[:request.limit]])
 
 
 def list_revisions(actor, request):

@@ -79,6 +79,7 @@ def register(mcp, endpoint):
         Route("/api/entries/read", endpoint({"GET": (operations.read_entry, ReadEntry)}), methods=["GET"]),
         Route("/api/entries/update", endpoint({"POST": (operations.update_entry, UpdateEntry)}), methods=["POST"]),
         Route("/api/entries/restore", endpoint({"POST": (operations.restore_entry, RestoreEntry)}), methods=["POST"]),
+        Route("/api/entries/comments", endpoint({"GET": (operations.board_comments, ListRevisions)}), methods=["GET"]),
         Route("/api/entries/revisions", endpoint({"GET": (operations.list_revisions, ListRevisions)}), methods=["GET"]),
         Route("/api/entries/search", endpoint({"POST": (operations.search_entries, SearchEntries)}), methods=["POST"]),
     ]

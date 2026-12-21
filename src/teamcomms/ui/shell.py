@@ -12,7 +12,7 @@ RENDER = ('vendor/prism/1.29.0/prism.min.js',
           'vendor/prism/1.29.0/components/prism-python.min.js',
           'vendor/prism/1.29.0/components/prism-bash.min.js',
           'vendor/prism/1.29.0/components/prism-json.min.js', 'vendor/katex/0.16.11/katex.min.js')
-BOARD = EDITOR[:4] + ('board-editor.js',)
+BOARD = EDITOR[:4] + ('board-editor.js', 'board-comments.js')
 PACKS = {'editor': EDITOR + RENDER, 'item': BOARD + RENDER + ('board.js',), 'board': BOARD + RENDER + ('board.js',),
          'capcom': ('capcom.js',), 'directory': ('directory.js',), 'list': ('list.js',)}
 SECTIONS = [('Dialog', '/scroll'), ('People', '/people'), ('My board', '/my-board'), ('Whiteboard', '/entries?board=tc'), ('Capcom', '/capcom'),

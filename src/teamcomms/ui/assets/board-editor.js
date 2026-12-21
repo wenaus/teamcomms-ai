@@ -234,5 +234,6 @@ function boardTitle({title, content}) {
 
 function createBoardItem(api, draft, metadata={}) {
   return api('/api/entries', {kind:'note', slug:'board-' + draft.key,
-    state:{title:boardTitle(draft), content:draft.content, tags:['scroll-board'], metadata}});
+    state:{title:draft.labels ? draft.title.trim() : boardTitle(draft), content:draft.content,
+      tags:['scroll-board', ...(draft.labels?.tags || [])], metadata}});
 }

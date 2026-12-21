@@ -75,3 +75,25 @@
   #board-editor #be-search input {width:46%}
 }
 #board-editor [hidden] {display:none!important}
+
+dialog.board-comments {color-scheme:dark;background:#1d242c;color:#e7eef5;width:min(710px,96vw);max-height:90dvh;
+  border-radius:10px;border:1px solid #596e82;padding:16px;box-shadow:0 20px 80px #0009;font:15px/1.5 system-ui,sans-serif}
+.board-comments::backdrop {background:#05090eb0}
+.board-comments[open] {display:flex;flex-direction:column;gap:10px}
+.board-comments :is(header,.bc-tools,.bc-meta) {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.board-comments header strong {font-size:19px}
+.board-comments :is(header button,.bc-toggle,.bc-meta button) {margin-left:auto}
+.board-comments :is(.bc-meta,header span,.bc-tools span,.bc-status) {font-size:14px;color:#b9cada}
+.board-comments .bc-title {font-weight:600;overflow-wrap:anywhere;max-height:12dvh;overflow:auto}
+.board-comments textarea,.board-comments .bc-preview {width:100%;min-height:88px;max-height:30dvh;overflow:auto;background:#12181e;
+  border-radius:5px;padding:10px 12px;font:16px/1.5 monospace;color:#f4f7fa;border:1px solid #556b7f;resize:vertical}
+.board-comments button {padding:5px 10px;font:inherit}
+.board-comments .bc-post {background:#a0e5c4;color:#11281f;font-weight:650}
+.board-comments button:disabled {opacity:.5}
+.board-comments .bc-meta button {color:#ffbcb6;padding:1px 7px}
+.board-comments .bc-items {min-height:0;overflow:auto;overscroll-behavior:contain}
+.board-comments section {border-top:1px solid #455464;padding:12px 0}
+.board-comments .bc-text,.board-comments .bc-preview {overflow-wrap:anywhere}
+.board-comments :is(.bc-text,.bc-preview) pre {overflow-x:auto;background:#12181e;padding:10px}
+.board-comments :is(.bc-text,.bc-preview) p {margin:5px 0}
+.board-comments .bc-status:empty,.board-comments [hidden] {display:none}

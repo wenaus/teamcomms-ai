@@ -121,6 +121,14 @@ alone. A Dialog turn can also be copied directly to Whiteboard for review.
 sides of a conversation stay private. See [Dialog](dialog.md) for the
 connector and storage requirements.
 
+### Board discussion
+
+Open a Whiteboard item and choose **Comments**. Each post carries the
+author, time and version being discussed. Comments follow the item through
+edits and restores. Only the author can remove a comment in this interface.
+A comment is a separate note tagged `scroll-comment` with a `comment`
+relation to the item and version. Team readers can see the note in Entries.
+
 ## Whiteboards in personal TJAI
 
 In Scroll, select a board to see its name, **New item**, entry count and the
