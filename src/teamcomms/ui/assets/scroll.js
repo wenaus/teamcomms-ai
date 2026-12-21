@@ -1204,13 +1204,16 @@
       const incoming = data.turns.filter(r => !seen.has(r.id));
       if (poll && !watching && total !== null && data.total == null)
         total += incoming.length;
-      const choices = data.sessionChoices || null;
+      // A background activity poll omits the search. Keep its unrelated
+      // sessions out of the visible search results.
+      const choices = watching && query ? sessionChoices : data.sessionChoices || null;
       let changed = JSON.stringify(sessionChoices) !== JSON.stringify(choices);
       if (!data.restored && updateSessionStates(data.promptTargets)) changed = true;
       sessionChoices = choices;
       const prior = latest;
       for (const [id, s] of Object.entries(data.sessions)) {
         if ((!dir || poll) && (!selected.size || selected.has(id))) latest = Math.max(latest, s.latest || 0);
+        if (watching && query && s.kind !== 'board') continue;
         const previous = names.get(id);
         if (dir && previous && previous.latest > s.latest && s.kind !== 'board') continue;
         if (!previous || previous.latest !== s.latest || previous.count !== s.count || previous.lastEntry !== s.lastEntry || previous.name !== s.name || previous.kind !== s.kind || previous.unread !== s.unread ||
