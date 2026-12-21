@@ -45,6 +45,7 @@
   const canCollapse = () => expandAll || exceptions.size > 0 || unfolded.size > 0;
   let before = false, after = false, follow = false, busy = false, epoch = 0, pending = 0;
   let latest = 0, watchFrom = '';
+  let total = null;
   let distilled = true, query = '', days = 1, focus = '';
   let match = '';
   let searchAny = false;
@@ -248,8 +249,13 @@
   }
   function status() {
     liveStatus();
+    const more = before || after;
+    const known = more && total > rows.length;
+    const quantity = known ? rows.length + ' of ' + total.toLocaleString() : rows.length;
+    const single = !more && rows.length === 1;
     $('count').textContent = !rows.length && busy ? 'Loading…' :
-      rows.length + (query ? (rows.length === 1 ? ' match' : ' matches') : (rows.length === 1 ? ' turn' : ' turns'));
+      quantity + (query ? (single ? ' match' : ' matches') : (single ? ' turn' : ' turns')) +
+      (more && !known ? ' loaded' : '');
     $('count').title = query ? 'Matching turns loaded' : 'Loaded turns, including grouped and filtered turns';
     $('matches').hidden = !query || (rows.length < 2 && !before && !after);
     $('previous-match').disabled = !before && match === rows[0]?.id;
@@ -1041,6 +1047,7 @@
       if (version !== epoch) return;
       // The reader can move in either direction while a refresh is in flight.
       if (poll) syncFollow();
+      if (Number.isInteger(data.total)) total = data.total;
       $('error').hidden = true;
       topicUI?.update(data.topics, subject);
       const seen = new Map(rows.map(r => [r.id, r]));
@@ -1080,6 +1087,8 @@
         }
       }
       const incoming = data.turns.filter(r => !seen.has(r.id));
+      if (poll && !watching && total !== null && data.total == null)
+        total += incoming.length;
       const choices = data.sessionChoices || null;
       let changed = JSON.stringify(sessionChoices) !== JSON.stringify(choices);
       sessionChoices = choices;
@@ -1179,7 +1188,7 @@
     unfolded = new Set((p.get('groups') || '').split(',').filter(Boolean));
     reading = p.get('at') ? {turn:p.get('at').replace(/^gap-/, ''), offset:Number(p.get('offset')) || 0} : null;
     epoch++; busy = false; rows = []; pending = 0; before = after = false;
-    latest = 0; watchFrom = '';
+    latest = 0; watchFrom = ''; total = null;
     follow = !query && !focus && !reading;
     $('q').value = query;
     $('days').value = days;
