@@ -1,6 +1,6 @@
 'use strict';
 // Loaded only by hosts that offer personal topics. All labels are plain text.
-window.scrollTopics = function ({node, link, open, go, reload, report}) {
+window.scrollTopics = function ({node, link, open, go, readingTime, reload, report}) {
   const config = document.querySelector('meta[name="scroll-topics"]');
   const band = node('div', undefined, 'band');
   band.id = 'topic-row';
@@ -14,7 +14,7 @@ window.scrollTopics = function ({node, link, open, go, reload, report}) {
   error.setAttribute('role', 'alert');
   let current = '', topics = new Map(), all = false, signature = '', dragging = '', busy = false;
   let listed = [], staged = null, activity = null;
-  const timeline = window.dialogTimeline?.({node, button, chip, go});
+  const timeline = window.dialogTimeline?.({node, button, chip, go, readingTime});
   const sessionKey = () => {
     const p = new URLSearchParams(location.search);
     return JSON.stringify([...p.getAll('session'), ...p.getAll('pin')].sort());

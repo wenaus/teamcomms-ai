@@ -80,7 +80,7 @@
     navigate(target.pathname + (p.size ? '?' + p : ''));
   }
   const topicUI = window.scrollTopics?.({
-    node, link, go,
+    node, link, go, readingTime,
     open: id => navigate(address('', '', id ? [] : selected, false, {topic:id})),
     reload(reset) {
       if (reset) history.replaceState(history.state, '', address('', query));
@@ -873,6 +873,20 @@
       || $('turns').firstElementChild;
     return el && {id:el.id, y:el.getBoundingClientRect().top};
   }
+  function readingTime() {
+    if (!rows.length) return;
+    // Use the same leading turn as Back/Forward. At the end there may not
+    // be enough content below a jump target to bring it to the top.
+    const id = capture()?.id.replace(/^(turn|gap)-/, '');
+    const atEnd = main.scrollHeight - main.clientHeight - main.scrollTop <= 1;
+    if (atEnd && !after) {
+      const target = focus && $('turn-' + focus);
+      if (target && target.getBoundingClientRect().top >= main.getBoundingClientRect().top - 1)
+        return rows.find(r => r.id === focus)?.time;
+      return rows.at(-1).time;
+    }
+    return rows.find(r => r.id === id)?.time;
+  }
   function restorePosition(anchor) {
     const el = anchor && $(anchor.id);
     if (el) main.scrollTop += el.getBoundingClientRect().top - anchor.y;
@@ -922,6 +936,7 @@
     $('turns').replaceChildren(content);
     sessions(); artifacts(); status();
     if (follow) tail(); else restorePosition(anchor);
+    timeline?.track();
   }
   function loadNearEdge() {
     if (busy || follow || !rows.length || main.scrollHeight <= main.clientHeight) return;
@@ -1250,6 +1265,7 @@
   $('q').onsearch = () => { if (!$('q').value && query) navigate(address()); };
   main.addEventListener('scroll', () => {
     if (!rows.length) return;
+    timeline?.track();
     const previous = follow;
     syncFollow();
     if (follow !== previous) status();

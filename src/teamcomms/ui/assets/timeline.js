@@ -1,6 +1,6 @@
 'use strict';
 // Topic activity uses the same clock, session selection and history as Scroll.
-window.dialogTimeline = function ({node, button, chip, go}) {
+window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
   const ranges = [1, 3, 6, 12, 24, 48, 72, 168, 336, 720];
   const day = time => new Date(time * 1000).toLocaleDateString('en-GB', {day:'numeric', month:'short'});
   const minute = time => new Date(time * 1000).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
@@ -10,7 +10,29 @@ window.dialogTimeline = function ({node, button, chip, go}) {
   // Stable, well separated hues for neighboring identifiers, including after renames.
   const color = id => 'hsl(' + ((Number(id) * 137.508 + 202) % 360) + ' 73% 74%)';
   const boundary = id => active && (active.first === id || active.last === id);
+  let axis = null, frame = 0;
+  function track() {
+    if (!axis || frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (!axis) return;
+      const {tracks, start, end} = axis;
+      const stamp = readingTime();
+      const visible = stamp >= start && stamp < end;
+      tracks.classList.toggle('has-position', visible);
+      if (visible && stamp !== axis.stamp) {
+        tracks.style.setProperty('--reading-position', 100*(stamp-start)/(end-start) + '%');
+        axis.stamp = stamp;
+      }
+    });
+  }
+  if (readingTime) {
+    const resize = new ResizeObserver(track);
+    resize.observe(document.querySelector('main'));
+    resize.observe(document.getElementById('turns'));
+  }
   function restore(p) {
+    axis = null;
     hours = ranges.includes(Number(p.get('hours'))) ? Number(p.get('hours')) : 24;
     until = Math.min(Math.ceil(Date.now()/60000)*60, Math.max(0, Number(p.get('until')) || 0));
     startAt = Number(p.get('start')) || 0;
@@ -49,6 +71,7 @@ window.dialogTimeline = function ({node, button, chip, go}) {
     bar.append(hint);
     const tracks = node('div', undefined, 'topic-lanes');
     const previous = band.querySelector('.topic-lanes')?.scrollTop || 0;
+    axis = null;
     band.replaceChildren(bar);
     band.classList.add('with-time');
     band.hidden = false;
@@ -92,6 +115,10 @@ window.dialogTimeline = function ({node, button, chip, go}) {
       }
     }
     tracks.scrollTop = previous;
+    if (active || startAt) {
+      axis = {tracks, start, end};
+      track();
+    }
   }
   function title(summary, topics, id) {
     if (!active) return;
@@ -126,36 +153,47 @@ window.dialogTimeline = function ({node, button, chip, go}) {
   };
   const seconds = input => new Date(input.value).getTime()/1000;
   const nowEnd = () => (Math.floor(Date.now()/60000)+1)*60;
+  function paintRange() {
+    const min = Number(left.min), max = Number(left.max);
+    const pct = value => 100 * value / Math.max(60, max - min) + '%';
+    const rail = el('time-range');
+    rail.style.setProperty('--low', pct(left.valueAsNumber - min));
+    rail.style.setProperty('--high', pct(max - right.valueAsNumber));
+    left.setAttribute('aria-valuetext', from.value.replace('T', ' '));
+    right.setAttribute('aria-valuetext', to.value.replace('T', ' '));
+  }
   function values(low, high) {
     left.value = low;
     right.value = high;
     from.value = local(low);
     to.value = local(high);
+    paintRange();
     to.setCustomValidity('');
   }
   function showPicker() {
     const end = until || nowEnd();
     const low = startAt || end - hours*3600;
     for (const slider of [left, right]) {
-      slider.min = low;
+      slider.min = Math.min(low, end - 3600);
       slider.max = end - 60;
     }
     from.max = to.max = local(nowEnd()-60);
     values(active ? Math.floor(active.start/60)*60 : low, active ? Math.floor(active.end/60)*60 : end-60);
     dialog.showModal();
   }
-  left.oninput = () => values(left.valueAsNumber, Math.max(left.valueAsNumber, right.valueAsNumber));
-  right.oninput = () => values(Math.min(left.valueAsNumber, right.valueAsNumber), right.valueAsNumber);
+  left.oninput = () => values(Math.min(left.valueAsNumber, right.valueAsNumber), right.valueAsNumber);
+  right.oninput = () => values(left.valueAsNumber, Math.max(left.valueAsNumber, right.valueAsNumber));
   from.oninput = to.oninput = () => {
     to.setCustomValidity('');
     const a = seconds(from), b = seconds(to);
-    if (!Number.isFinite(a) || !Number.isFinite(b)) return;
+    if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return;
     for (const slider of [left, right]) {
       slider.min = Math.min(Number(slider.min), a, b);
       slider.max = Math.max(Number(slider.max), a, b);
     }
     left.value = a;
     right.value = b;
+    paintRange();
   };
   function choose(start, end) {
     dialog.close();
@@ -183,7 +221,7 @@ window.dialogTimeline = function ({node, button, chip, go}) {
     if (startAt && until) return period({start:startAt, end:until-60});
     return defaultText + ' · ' + hours + 'h';
   }
-  return {plot, color, boundary, mark, restore, parameters, title, showPicker, label,
+  return {plot, track, color, boundary, mark, restore, parameters, title, showPicker, label,
     fixed:() => Boolean(startAt || interval || until),
     select(span) { active = span; }};
 };

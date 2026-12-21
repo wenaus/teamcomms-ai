@@ -84,9 +84,12 @@ __NAV__
     <strong id="time-heading">Dialog interval</strong>
     <div id="time-presets"></div>
     <label>Start <input type="datetime-local" id="time-from" required></label>
-    <input type="range" id="time-start-slider" step="60" aria-label="Start time">
+    <div id="time-range" role="group" aria-label="Dialog interval">
+      <div class="time-rail"></div>
+      <input type="range" id="time-start-slider" step="60" aria-label="Start time">
+      <input type="range" id="time-end-slider" step="60" aria-label="End time">
+    </div>
     <label>End <input type="datetime-local" id="time-to" required></label>
-    <input type="range" id="time-end-slider" step="60" aria-label="End time">
     <div class="time-actions">
       <button type="button" id="time-live">Live</button>
       <button type="button" id="time-close">Cancel</button>

@@ -205,7 +205,7 @@ article.unread { border-left-color: #dab95d; background-color: #302c22 }
 #board-menu .delete-note { color: #ffb19a }
 
 #topic-row button[draggable=true] { color: var(--mint) }
-#topic-row button[aria-pressed=true] { color: white; border-color: var(--mint) }
+#topic-row button[draggable][aria-pressed=true] { color: white; border-color: var(--mint) }
 .meta button.subject { font-weight: normal; color: var(--muted); border-bottom: 1px dashed currentColor }
 .meta button.subject.assigned { color: var(--mint); border-bottom-style: solid }
 article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
@@ -234,7 +234,31 @@ article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
 #time-form label, #time-presets, .time-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px }
 #time-form label { justify-content: space-between }
 #time-form input { width: min(27ch,100%) }
-#time-form input[type=range] { width: 100%; margin: 0; padding: 0; accent-color: var(--link) }
+/* Offset the handles so both remain usable even at a one-minute interval. */
+#time-range { position: relative; height: 30px; --offset: 18px }
+.time-rail { position: absolute; inset: 12px calc(8px + var(--offset)) 12px 8px }
+.time-rail::before, .time-rail::after { content: ""; position: absolute; inset-block: 0; border-radius: 3px }
+.time-rail::before { left: 0; right: calc(-1 * var(--offset)); background: #495766 }
+.time-rail::after { left: var(--low); right: calc(var(--high) - var(--offset)); background: var(--link) }
+#time-range input[type=range] {
+  position: absolute; top: 0; appearance: none; pointer-events: none; touch-action: none;
+  width: calc(100% - var(--offset)); height: 100%; margin: 0; padding: 0;
+  background: transparent; border: none; outline: none
+}
+#time-start-slider { left: 0 }
+#time-end-slider { right: 0 }
+#time-range input::-webkit-slider-thumb {
+  appearance: none; box-sizing: border-box; pointer-events: auto; cursor: ew-resize;
+  width: 16px; height: 16px; border-radius: 50%; border: 2px solid #d8edff;
+  background: #599ad3; box-shadow: 0 0 0 1px #152533;
+}
+#time-range input::-moz-range-thumb {
+  appearance: none; box-sizing: border-box; pointer-events: auto; cursor: ew-resize;
+  width: 16px; height: 16px; border-radius: 50%; border: 2px solid #d8edff;
+  background: #599ad3; box-shadow: 0 0 0 1px #152533;
+}
+#time-range input:focus-visible::-webkit-slider-thumb { outline: 2px solid white; outline-offset: 2px }
+#time-range input:focus-visible::-moz-range-thumb { outline: 2px solid white; outline-offset: 2px }
 #time-presets button { font-size: 12px; padding: 2px 6px }
 #time-live { margin-right: auto; color: var(--mint) }
 #time-form button[type=submit] { color: #bcddff; border-color: #699aca; background: #253c51 }
@@ -275,4 +299,11 @@ article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
   .time-hint { display:none }
   .time-scale { font-size: 9px }
   #topic-summary { gap: 4px }
+}
+
+/* Align with the bars even as the lane list scrolls or changes width. */
+.topic-lanes.has-position .time-line::after {
+  content: ""; position: absolute; z-index: 1; pointer-events: none;
+  inset-block: 0; left: var(--reading-position); width: 2px; transform: translateX(-1px);
+  background: #fff6cc; box-shadow: 1px 0 #15171acc, -1px 0 #15171acc;
 }

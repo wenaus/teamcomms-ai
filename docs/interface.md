@@ -269,7 +269,7 @@ sessions. A topic opened from the row still takes the reader to its full history
 ### Dialog timeline
 
 The time control in the toolbar opens a local-time interval picker. Presets,
-the two sliders and the minute fields all choose a window. Both displayed
+the two ends of one slider and the minute fields all choose a window. Both displayed
 minutes are included. The URL stores start and until as Unix seconds, with
 an exclusive upper bound. Live returns to the latest dialog. Live paging
 stays open to the full history while the chart shows the last 24 hours.
