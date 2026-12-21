@@ -1003,7 +1003,7 @@
       if (poll && !watching && !data.after) {
         const returned = new Set(data.turns.map(item => item.id));
         const cursor = rows.findIndex(r => r.id === params.get('after'));
-        const removed = rows.slice(cursor + 1).filter(r => r.role === 'note' && !returned.has(r.id));
+        const removed = rows.slice(cursor + 1).filter(r => (subject || r.role === 'note') && !returned.has(r.id));
         if (removed.length) {
           revised = true;
           for (const row of removed) exceptions.delete(row.id);
@@ -1134,7 +1134,8 @@
     daysLabel();
     $('turns').replaceChildren();
     sessions(); artifacts();
-    status(); load();
+    status();
+    return load();
   }
   const historyList = $('history-list');
   let holdTimer, opener;
@@ -1203,6 +1204,18 @@
   };
   $('older').onclick = () => { follow = false; load('before'); };
   $('newer').onclick = () => load('after');
+  $('refresh').onclick = async () => {
+    remember();
+    const button = $('refresh');
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    try {
+      await restore();
+    } finally {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+    }
+  };
   $('live').onclick = () => timeline ? timeline.showPicker() : navigate(address());
   $('resume').onclick = () => history.back();
   bindCopy($('copy-all'), () =>

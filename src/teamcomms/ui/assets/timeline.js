@@ -49,7 +49,10 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
     if (feed || hours !== 24) p.set('hours', hours);
     if (startAt) p.set('start', startAt);
     if (until) p.set('until', until);
-    else if (startAt && feed) p.set('until', nowEnd());
+    else if (startAt && feed) {
+      p.set('until', nowEnd());
+      p.set('live', '1');
+    }
     if (interval && save) p.set('interval', interval);
   }
   // A marker represents the references that fit at this point on the time axis.
