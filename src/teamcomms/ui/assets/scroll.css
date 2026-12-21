@@ -278,7 +278,10 @@ article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
 
 #topic-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
   margin: 8px 0 2px; padding-top: 7px; border-top: 1px solid #454c55; font-size: 12px }
-#topic-summary strong { font-size: 15px; color: #fff; overflow-wrap: anywhere }
+#topic-summary .topic-name { width: auto; field-sizing: content; min-width: 2ch; max-width: 100%;
+  font-size: 15px; font-weight: bold; color: #fff; padding: 1px 3px; background: transparent; border-color: transparent }
+#topic-summary .topic-name:hover { border-color: #596471 }
+#topic-summary .topic-name:focus { background: #15171a; outline: 1px solid currentColor }
 #topic-summary span { color: var(--muted); margin: 0 6px }
 #links .product { display: inline-flex; max-width: 100%; align-items: stretch }
 #links .product a:first-child { border-radius: 4px 0 0 4px }

@@ -161,6 +161,42 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     }
     updateLabels();
   }
+  function topicName(t) {
+    const field = node('input');
+    field.className = 'topic-name';
+    field.setAttribute('aria-label', 'Topic name');
+    field.title = 'Rename topic · Enter or click away to save · Escape to cancel';
+    field.autocomplete = 'off';
+    field.maxLength = 80;
+    field.value = t.name;
+    const fit = () => { field.size = Math.max(1, field.value.length); };
+    fit();
+    field.oninput = fit;
+    field.onkeydown = event => {
+      if (event.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
+      event.preventDefault();
+      if (event.key === 'Escape') field.value = t.name;
+      field.blur();
+    };
+    field.onblur = async () => {
+      const name = field.value.trim();
+      field.value = name || t.name;
+      fit();
+      if (!name || name === t.name || !field.isConnected) return;
+      field.readOnly = true;
+      let saved = false;
+      await write('rename', {id:t.id, name}, () => { saved = true; });
+      if (!saved) {
+        field.value = t.name;
+        fit();
+      }
+      field.readOnly = false;
+    };
+    return field;
+  }
+  function editingTitle() {
+    return summary.contains(document.activeElement) && document.activeElement.classList.contains('topic-name');
+  }
   function titleLine() {
     const t = topics.get(current);
     summary.hidden = !t || !dataForTopic;
@@ -173,7 +209,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     const meta = dataForTopic.interval?.title
       ? [count(stats.count, 'turn'), dataForTopic.interval.title]
       : [count(stats.count, 'turn'), count(stats.sessions, 'session'), period].filter(Boolean);
-    summary.replaceChildren(node('strong', t.name),
+    summary.replaceChildren(topicName(t),
       button('Edit', () => editor({topic:t})),
       button('Clear', () => open(''), 'Clear topic filter'),
       node('span', meta.join(' · ')));
@@ -440,7 +476,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
   return {
     timeline,
     name: id => topics.get(id)?.name,
-    editing: () => dialog.open || !!dragging || timeline?.browsing(),
+    editing: () => dialog.open || editingTitle() || !!dragging || timeline?.browsing(),
     update(data, id) {
       if (!data) return;
       const view = JSON.stringify([id, data.interval?.first]);
@@ -451,7 +487,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
         search.value = '';
       }
       const next = JSON.stringify([id, data]);
-      if (next === signature || dragging) return;
+      if (next === signature || dragging || (current === id && editingTitle())) return;
       signature = next;
       current = id;
       activity = data.timeline ? data : null;
