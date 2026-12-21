@@ -91,6 +91,13 @@ menu starts an independent copy. **Source** returns to the original and
 it opens the rendered item in TeamComms. A teammate can follow that link
 with their own team login. **TC board** returns to the list.
 
+**Add title** supplies an optional heading before the board name.
+Use **Add topic** or **Add tag** in the item header or the editor. Search
+for an existing name or type a new one and choose **Create**. An item has
+one topic and can have several tags. Click an assigned name to replace it
+or remove it from this item. **Comments** opens the discussion, newest
+first. Each post shows the author, time and version it refers to.
+
 **New item** and **Edit** open the Markdown editor. **Split** shows the
 rendered text alongside the source. **Preview** uses the full width.
 Reopening an item at the same revision in the same tab restores its draft.

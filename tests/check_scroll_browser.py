@@ -34,11 +34,17 @@ def check():
                 <script defer src="/assets/vendor/codemirror/5.65.18/mode/markdown/markdown.min.js"></script>
                 <script defer src="/assets/vendor/turndown-7.2.0.js"></script>
                 <script defer src="/assets/editor.js"></script>
+                <script defer src="/assets/board-comments.js"></script>
+                <script defer src="/assets/board-labels.js"></script>
                 <script defer src="/assets/board-history.js"></script>
                 <script defer src="/assets/board-editor.js"></script>"""))
         elif url.path == '/board':
             body = route.request.post_data_json
             assert route.request.headers['x-csrftoken'] == 'test'
+            if body.get('action') == 'label_choices':
+                return route.fulfill(json={'topics':['Calibration'], 'tags':['Design']})
+            if body.get('action') == 'comments':
+                return route.fulfill(json={'count':0, 'items':[], 'more':False})
             if body.get('action') == 'history':
                 return route.fulfill(json={'latest':2, 'revisions':[
                     dict(number=n, author='Observer', timestamp='2026-12-21T19:00:00Z') for n in [2,1]]})
@@ -448,11 +454,21 @@ def check():
         page.locator('#turn-tc .board-link').click()
         expect(page.locator('#turn-note')).to_contain_text('Calibration news')
         assert 'session=_myboard' in page.url and board[0]['origin'] == 'tc'
+        page.get_by_role('button', name='Comments · 0').click()
+        expect(page.locator('.bc-status')).to_have_text('No comments yet.')
+        page.click('.board-comments header button')
         page.get_by_role('button', name='History · v2').click()
         expect(page.locator('.bh-content .del')).to_contain_text('Old item')
         expect(page.locator('.bh-actions button')).to_be_enabled()
         expect(page.locator('.bh-tools a')).to_be_hidden()
         page.keyboard.press('Escape')
+        expect(page.get_by_placeholder('Add title')).to_be_visible()
+        expect(page.locator('#board-delete-item')).to_be_visible()
+        page.click('#be-labels .bl-topic')
+        page.click('.bl-options button')
+        page.click('.bl-apply')
+        expect(page.locator('#be-labels .bl-topic')).to_have_text('Calibration')
+        page.once('dialog', lambda d: d.accept())
         page.click('#board-cancel')
         expect(page.locator('#board-summary')).to_contain_text('1 entry')
         expect(page.locator('#board-summary a')).to_have_attribute('href','/scroll?session=_myboard')
@@ -482,6 +498,7 @@ def check():
         expect(page.locator('#board-editor .CodeMirror')).to_be_visible()
         page.click('#board-cancel')
         page.get_by_role('button', name='Edit', exact=True).click()
+        expect(page.locator('#board-delete-item')).to_be_hidden()
         page.click('#be-history')
         expect(page.locator('.bh-content .del')).to_contain_text('Old item')
         expect(page.locator('.bh-actions button')).to_be_enabled()

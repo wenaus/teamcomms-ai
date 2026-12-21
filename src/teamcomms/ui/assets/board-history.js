@@ -33,12 +33,15 @@ window.boardHistory = function (panel, versions, draft, dirty, restore) {
     if (!comparison) return;
     const old = comparison.content.split('\n'), current = draft.content.split('\n');
     const label = 'v' + selected;
+    const metadata = v => [v.labels?.topic, ...(v.labels?.tags || []).map(t => '#' + t)].filter(Boolean).join(' · ');
     const part = document.createDocumentFragment();
     output.classList.toggle('bh-both', mode === 'both');
     if (mode === 'both') {
       for (const [name, version] of [[label, comparison], [target, draft]]) {
         const column = node('div', '');
-        column.append(node('strong', name + (version.title ? ' · ' + version.title : '')), node('pre', version.content));
+        column.append(node('strong', name + (version.title ? ' · ' + version.title : '')));
+        if (metadata(version)) column.append(node('strong', metadata(version)));
+        column.append(node('pre', version.content));
         part.append(column);
       }
     } else {
@@ -53,6 +56,10 @@ window.boardHistory = function (panel, versions, draft, dirty, restore) {
         chunk('del', ['Title · ' + comparison.title]);
         chunk('add', ['Title · ' + draft.title]);
       } else if (draft.title) part.append(node('strong', draft.title));
+      if (metadata(comparison) !== metadata(draft)) {
+        if (metadata(comparison)) chunk('del', [metadata(comparison)]);
+        if (metadata(draft)) chunk('add', [metadata(draft)]);
+      }
       for (const [op, a, b, c, d] of comparison.changes) {
         if (op === 'equal') chunk('', old.slice(a, b));
         else { chunk('del', old.slice(a, b)); chunk('add', current.slice(c, d)); }

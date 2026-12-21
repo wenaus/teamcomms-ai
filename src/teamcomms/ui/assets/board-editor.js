@@ -2,7 +2,7 @@
 'use strict';
 window.editBoardItem = function ({
   heading, audience, submit, title = '', content = '', revision, draftKey,
-  preview, save, saved, cancel, showTitle = true, versions
+  preview, save, saved, cancel, showTitle = true, versions, classification, remove, limit = 40000
 }) {
   const dialog = document.getElementById('board-editor');
   if (dialog.open) return;
@@ -11,7 +11,8 @@ window.editBoardItem = function ({
       <button id="be-history" type="button" hidden aria-expanded="false" aria-controls="be-versions">History</button>
       <button id="be-expand" type="button" aria-pressed="false">Full screen</button></div>
     <section id="be-versions" aria-label="Version history" hidden></section>
-    <input id="board-title" placeholder="Title (optional)" aria-label="Title" autocomplete="off">
+    <input id="board-title" placeholder="Add title" maxlength="240" aria-label="Add title" autocomplete="off">
+    <div id="be-labels" hidden></div>
     <div class="be-tools">
       <div class="be-views" role="group" aria-label="View">
         <button data-view="write" aria-pressed="true">Write</button>
@@ -46,6 +47,7 @@ window.editBoardItem = function ({
     </div>
     <div id="board-error" role="alert"></div>
     <div class="be-foot"><span id="position"></span><span id="be-status" role="status"></span>
+      <button id="board-delete-item" hidden>Delete</button>
       <button id="board-cancel">Cancel</button><button id="board-save" title="⌘/Ctrl S"></button>
     </div>`;
   const $ = id => dialog.querySelector('#' + id);
@@ -74,10 +76,22 @@ window.editBoardItem = function ({
     key = draft.key;
   }
   $('board-text').value = restored ? draft.content : content;
-  const editor = new TeamCommsEditor($('board-text'), changed, () => commit(), find, report, showTitle ? 40000 : null);
+  const editor = new TeamCommsEditor($('board-text'), changed, () => commit(), find, report, limit);
   const cm = editor.cm;
-  const dirty = () => editor.value !== content || name.value !== title;
-  const data = () => ({content:editor.value, title:name.value, key, revision});
+  let labels = (restored && draft.labels) || classification?.initial;
+  const dirty = () => editor.value !== content || name.value !== title ||
+    JSON.stringify(labels) !== JSON.stringify(classification?.initial);
+  const data = () => ({content:editor.value, title:name.value, key, revision, labels});
+  function drawLabels() {
+    if (!classification) return;
+    $('be-labels').hidden = false;
+    window.boardLabels($('be-labels'), labels, {...classification, submit:'Apply', apply:value => {
+      labels = value;
+      drawLabels();
+      changed();
+    }});
+  }
+  drawLabels();
   cm.setOption('theme', 'material-darker');
   cm.setOption('screenReaderLabel', heading);
   const field = cm.getInputField();
@@ -222,24 +236,28 @@ window.editBoardItem = function ({
       commit();
     }
   };
-  async function commit(restore = null) {
+  async function commit(restore = null, deleting = false) {
     if (busy) return;
-    if (restore === null ? !panel.hidden || submitButton.disabled :
+    if (deleting) {
+      if (!remove || !panel.hidden || !remove.confirm(dirty())) return;
+    } else if (restore === null ? !panel.hidden || submitButton.disabled :
         panel.hidden || dirty() || !Number.isInteger(restore) || restore < 1 || restore >= versions.number) return;
     if (restore && versions.confirmRestore && !versions.confirmRestore(restore)) return;
     busy = true;
     report('');
     status('Saving…');
     cm.setOption('readOnly', true);
-    historyButton.disabled = name.disabled = $('board-cancel').disabled = true;
+    historyButton.disabled = name.disabled = $('board-cancel').disabled = $('board-delete-item').disabled = true;
+    $('be-labels').inert = true;
     panel.inert = true;
     updateSave();
     let result;
-    try { result = await save({...data(), restore}, status); }
+    try { result = deleting ? await remove.run(status) : await save({...data(), restore}, status); }
     catch (error) {
       busy = false;
       cm.setOption('readOnly', false);
-      historyButton.disabled = name.disabled = $('board-cancel').disabled = false;
+      historyButton.disabled = name.disabled = $('board-cancel').disabled = $('board-delete-item').disabled = false;
+      $('be-labels').inert = false;
       panel.inert = false;
       updateSave();
       retain();
@@ -247,8 +265,11 @@ window.editBoardItem = function ({
       return;
     }
     close();
-    saved(result);
+    if (deleting) remove.done();
+    else saved(result);
   }
+  $('board-delete-item').hidden = !remove;
+  $('board-delete-item').onclick = () => commit(null, true);
   $('board-cancel').onclick = dismiss;
   submitButton.onclick = () => commit();
   dialog.showModal();

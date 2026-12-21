@@ -561,7 +561,7 @@
         if (source && id === '_myboard') {
           button.disabled = true;
           try {
-            const saved = await saveNote({origin:source.id, parts:parts.map(p => p.id), text});
+            const saved = await saveNote({origin:source.id, parts:parts.map(p => p.id), title:source.boardTitle, text});
             const anchor = capture();
             for (const part of parts) {
               part.boardLinks ||= [];
@@ -632,18 +632,25 @@
     channel.postMessage({entry:receipt.get('entry')});
     setTimeout(() => channel.close(), 5000);
   }
-  async function reviewOnTeam(draft, editing, source, parts, status) {
+  async function reviewOnTeam(draft, editing, source, parts, status, anchor = $('be-status')) {
     const url = new URL(boards.dataset.team);
     const popup = window.open('about:blank', '_blank', 'popup,width=830,height=760');
     if (!popup) throw Error('Allow the TeamComms window to open, then try again.');
     popup.opener = null;
     const nonce = crypto.randomUUID();
     const payload = new URLSearchParams({receipt:nonce, key:draft.key});
-    if (draft.restore) payload.set('restore', draft.restore);
+    if (draft.comment) {
+      payload.set('comment', draft.comment);
+      if (draft.comment === 'post') payload.set('draft', draft.content);
+      else payload.set('commentRevision', draft.commentRevision);
+    } else if (draft.remove) payload.set('delete', '1');
+    else if (draft.restore) payload.set('restore', draft.restore);
+    else if (draft.labelsOnly) payload.set('labelsOnly', '1');
     else {
       payload.set('draft', draft.content);
       payload.set('title', draft.title);
     }
+    if (draft.labels && !draft.restore) payload.set('labels', JSON.stringify(draft.labels));
     if (editing) {
       payload.set('entry', editing.teamEntry);
       payload.set('revision', editing.boardVersion);
@@ -662,7 +669,7 @@
       const back = node('button', 'Resume editing');
       const finish = () => { channel.close(); back.remove(); };
       back.onclick = () => { finish(); reject(Error('')); };
-      $('be-status').after(back);
+      anchor.after(back);
       channel.onmessage = ({data}) => {
         channel.postMessage('received');
         finish();
@@ -672,16 +679,75 @@
       popup.location.replace(url.href);
     });
   }
+  function commentButton(row) {
+    const button = node('button', 'Comments · ' + (row.commentCount || 0), 'board-link');
+    const shared = row.session === '_tcboard';
+    button.onclick = () => window.boardComments(row, {
+      shared, user:boards.dataset.user,
+      read:offset => saveNote({action:'comments', id:row.id, offset}),
+      preview:async text => (await saveNote({action:'preview', text})).html,
+      change:(body, info) => {
+        if (!shared) return saveNote({...body, id:row.id, confirmed:true, revision:row.revision});
+        return reviewOnTeam({key:body.key || crypto.randomUUID(), content:body.text,
+          comment:body.comment || 'post', commentRevision:body.commentRevision},
+          row, null, null, text => { info.textContent = text; }, info);
+      },
+      update:count => {
+        row.commentCount = count;
+        button.textContent = 'Comments · ' + count;
+      }
+    });
+    return button;
+  }
+  function classification(id, item) {
+    return {
+      initial:item?.labels || {topic:'',tags:[]},
+      audience:id === '_tcboard' ? 'Visible to the team' : 'Private',
+      choices:() => saveNote({action:'label_choices', board:id})
+    };
+  }
+  function labelRow(row, top) {
+    const group = node('span');
+    top.append(group);
+    const config = classification(row.session, row);
+    const shared = row.session === '_tcboard';
+    window.boardLabels(group, config.initial, {...config, submit:shared ? 'Review…' : 'Save',
+      apply:async (labels, info) => {
+        const result = shared ? await reviewOnTeam({key:crypto.randomUUID(), labels, labelsOnly:true},
+          row, null, null, text => { info.textContent = text; }, info) :
+          await saveNote({action:'labels', id:row.id, revision:row.revision, labels});
+        row.labels = labels;
+        row.boardVersion = result.version || row.boardVersion + 1;
+        if (result.revision) row.revision = result.revision;
+        draw(capture());
+        boardResult('Saved · v' + row.boardVersion);
+      }
+    });
+  }
   function compose(id, text = '', editing = null, source, parts, openHistory = false) {
     const shared = id === '_tcboard';
-    const title = editing?.teamTitle || '';
+    const title = editing?.boardTitle || source?.boardTitle || '';
     const board = names.get(id).name;
     const revision = shared ? editing?.boardVersion : editing?.revision;
     editBoardItem({
       heading:board + (editing ? ' · Edit item' : ' · New item'),
       audience:shared ? 'Visible to the team' : 'Private',
       submit:shared ? (editing ? 'Review changes…' : 'Review & publish…') : 'Save',
-      title, showTitle:shared, revision,
+      title, revision, limit:shared ? 40000 : null,
+      classification:classification(id, editing),
+      remove:editing?.canDelete ? {
+        confirm:dirty => shared ? !dirty || confirm('Discard your draft if the team deletion is confirmed?') :
+          confirm('Delete this item from My board?' + (dirty ? ' Your unsaved changes will also be discarded.' : '') +
+            ' The source stays intact.'),
+        run:status => shared ? reviewOnTeam({remove:true, key:crypto.randomUUID()}, editing, null, null, status) :
+          saveNote({action:'delete', id:editing.id, revision, confirmed:true}),
+        done:() => {
+          const next = address('', query);
+          if (next === location.pathname + location.search) restore();
+          else navigate(next);
+          boardResult('Deleted from ' + board);
+        }
+      } : null,
       versions:editing ? {
         number:editing.boardVersion, open:openHistory,
         confirmRestore:shared ? null : number => confirm('Restore v' + number + ' as v' +
@@ -694,13 +760,13 @@
           return href.href;
         } : null
       } : null,
-      content:editing?.titleAdded ? text.slice(title.length + 2) : text,
+      content:text,
       draftKey:[boards.dataset.user, id, editing?.id || source?.id || 'new', revision].join(':'),
       preview:async value => (await saveNote({action:'preview', text:value})).html,
       save:(draft, status) => shared ? reviewOnTeam(draft, editing, source, parts, status) :
         saveNote(draft.restore ?
           {action:'restore', confirmed:true, number:draft.restore, id:editing.id, revision} :
-          {text:draft.content, id:editing?.id, revision}),
+          {text:draft.content, title:draft.title, labels:draft.labels, id:editing?.id, revision}),
       saved:result => {
         if (shared) {
           const href = new URL(boards.dataset.team);
@@ -968,7 +1034,9 @@
     speaker.onclick = () => toggle.click();
     top.append(speaker);
     if (row.audience) top.append(node('span', '→ ' + row.audience));
+    if (row.boardTitle) top.append(node('strong', row.boardTitle, 'board-item-title'));
     top.append(meta);
+    if (row.boardVersion) labelRow(row, top);
     topicUI?.decorate(article, top, parts);
     if (filtered) {
       const id = 'joined-' + row.id;
@@ -993,7 +1061,7 @@
       edit.onclick = () => compose(row.session, row.text, row);
       const versions = node('button', 'History · v' + row.boardVersion, 'board-link');
       versions.onclick = () => compose(row.session, row.text, row, null, null, true);
-      top.append(edit, versions);
+      top.append(edit, versions, commentButton(row));
     }
     if (row.origin) {
         const original = node('button', 'Source');
@@ -1010,7 +1078,8 @@
         () => new URL(source.href, location.href).href));
     }
     const fullText = () => parts.map(part => part.text).join(' · ');
-    top.append(copyButton('copy_text', 'Copy full text including Markdown', fullText));
+    top.append(copyButton('copy_text', 'Copy full text including Markdown', () =>
+      row.boardTitle && !row.text.startsWith(row.boardTitle) ? row.boardTitle + '\n\n' + fullText() : fullText()));
     markdown.set(article, () => {
       const heading = ['**' + row.speaker + '**' + (row.audience ? ' → ' + row.audience : ''),
                        label, day + ' ' + date.getFullYear() + ' ' + clock];
@@ -1301,6 +1370,10 @@
       }
       for (const item of data.turns) {
         const old = seen.get(item.id);
+        if (old && (old.commentCount || 0) !== (item.commentCount || 0)) {
+          old.commentCount = item.commentCount;
+          revised = true;
+        }
         if (old && (String(old.tags) !== String(item.tags) || old.handoff !== item.handoff)) {
           old.tags = item.tags;
           old.handoff = item.handoff;
@@ -1607,7 +1680,7 @@
   });
   main.addEventListener('scrollend', remember);
   function poll() {
-    if (!document.hidden && !$('time-picker')?.open && !topicUI?.editing() && getSelection().isCollapsed && !$('board-editor').open &&
+    if (!document.hidden && !document.querySelector('dialog[open]') && !topicUI?.editing() && getSelection().isCollapsed &&
         !$('board-menu').matches(':popover-open')) load('poll');
   }
   document.addEventListener('visibilitychange', poll);
