@@ -168,9 +168,9 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
       control.className = 'topic-fold';
       control.setAttribute('aria-label', label);
       control.disabled = !groups.some(id => expanded.has(id) !== show);
-      const path = show ? 'M6 9l6-6 6 6M6 15l6 6 6-6' : 'M6 3l6 6 6-6M6 21l6-6 6 6';
+      const path = show ? 'M9 3h6v9h6l-9 9-9-9h6Z' : 'M9 21h6v-9h6l-9-9-9 9h6Z';
       control.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" ' +
-        'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="' + path + '"/></svg>';
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="' + path + '"/></svg>';
       tools.append(control);
     }
     tools.append((refs.length && artifactLabel?.(title)) || node('span', title));
