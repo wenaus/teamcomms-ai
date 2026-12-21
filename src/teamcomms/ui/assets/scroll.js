@@ -625,6 +625,24 @@
     dialog.showModal();
     $('board-text').focus();
   }
+  let sessionStates = new Map();
+  function updateSessionStates(targets) {
+    const states = new Map();
+    for (const s of targets || []) {
+      // A display name may span multiple native sessions. Any active one
+      // means working. Only show idle if all the live receivers agree.
+      for (const id of [s.name, s.native_id]) {
+        const previous = states.get(id);
+        if (previous === 'active' || s.state === 'active') states.set(id, 'active');
+        else if ((!previous || previous === 'idle') && s.state === 'idle') states.set(id, 'idle');
+        else states.set(id, 'unknown');
+      }
+    }
+    const changed = states.size !== sessionStates.size ||
+      [...states].some(([id, value]) => sessionStates.get(id) !== value);
+    sessionStates = states;
+    return changed;
+  }
   function sessions() {
     searchScope();
     const items = [sessionButton('All', null)];
@@ -638,6 +656,11 @@
       const b = sessionButton(team ? 'All' : s.name || id.slice(0, 8), id);
       b.classList.toggle('agent', s.kind === 'agent');
       b.title = team ? 'All TeamComms' : [s.kind === 'agent' && 'Agent', s.host, id].filter(Boolean).join(' · ');
+      const state = team ? null : sessionStates.get(id);
+      if (state === 'active' || state === 'idle') {
+        b.dataset.state = state;
+        b.title += state === 'active' ? ' · Working' : ' · Idle';
+      } else delete b.dataset.state;
       b.title += pinned.has(id) ? '\nPinned · click to remove' : '\nDouble-click or Shift+Enter to pin';
       if (s.latest) {
         const age = ageLabel(s.latest, 'time');
@@ -1183,6 +1206,7 @@
         total += incoming.length;
       const choices = data.sessionChoices || null;
       let changed = JSON.stringify(sessionChoices) !== JSON.stringify(choices);
+      if (!data.restored && updateSessionStates(data.promptTargets)) changed = true;
       sessionChoices = choices;
       const prior = latest;
       for (const [id, s] of Object.entries(data.sessions)) {
