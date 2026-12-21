@@ -48,7 +48,7 @@ with without work would yes you your i'll i'm don't can't that's there's it's
 
 
 def tokens(text):
-    text = re.split(r"(?im)^-+ forwarded message -+|^from: .+@|^on .+ wrote:$", text[:10000])[0]
+    text = re.split(r"(?im)^-+ forwarded message -+|^from: .+@|^on .+ wrote:$", text)[0]
     return _WORD.findall(_NOISE.sub(" ", text))
 
 

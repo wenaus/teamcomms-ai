@@ -49,7 +49,19 @@
   let expandAll = false, exceptions = new Set();
   const canCollapse = () => expandAll || exceptions.size > 0 || unfolded.size > 0;
   let before = false, after = false, follow = false, busy = false, epoch = 0, pending = 0;
-  let latest = 0, watchFrom = '';
+  let latest = 0, watchFrom = '', opened = 0;
+  const recovered = document.createElement('button');
+  recovered.type = 'button';
+  recovered.hidden = true;
+  $('refresh').after(recovered);
+  function earlierArrivals(items = []) {
+    recovered.hidden = !items.length;
+    if (!items.length) return;
+    const [id, stamp] = items[0];
+    recovered.textContent = items.length + ' earlier ' + (items.length === 1 ? 'update' : 'updates');
+    recovered.title = 'Go to the earliest update · ' + new Date(stamp * 1000).toLocaleString();
+    recovered.onclick = () => navigate(address(id, query));
+  }
   let total = null;
   let distilled = true, query = '', days = 1, focus = '';
   let match = '';
@@ -1127,6 +1139,7 @@
       && ![...selected].some(id => names.get(id)?.kind === 'board');
     if (reconcile) {
       params.set('visible', JSON.stringify(Object.fromEntries(rows.map(r => [r.id, r.modified]))));
+      if (opened) params.set('opened', opened);
       if (before) params.set('low', rows[0].time);
       params.set('high', rows.at(-1).time);
     } else if (watching) {
@@ -1167,6 +1180,8 @@
       // The reader can move in either direction while a refresh is in flight.
       if (poll) syncFollow();
       $('error').hidden = true;
+      if (!dir) opened = data.opened || 0;
+      if (data.sync) earlierArrivals(data.sync.earlier);
       if (!data.restored) composer?.update(data.promptTargets, data.promptReceipt, data.sessions, data.queuedPrompts, data.health);
       topicData = data.topics;
       topicUI?.update(data.topics, subject);
@@ -1342,7 +1357,7 @@
     unfolded = new Set((p.get('groups') || '').split(',').filter(Boolean));
     reading = p.get('at') ? {turn:p.get('at').replace(/^gap-/, ''), offset:Number(p.get('offset')) || 0} : null;
     epoch++; busy = false; rows = []; pending = 0; before = after = false;
-    latest = 0; watchFrom = ''; total = null;
+    latest = 0; watchFrom = ''; opened = 0; earlierArrivals(); total = null;
     follow = !query && !focus && !reading;
     $('q').value = query;
     $('days').value = days ?? '';
