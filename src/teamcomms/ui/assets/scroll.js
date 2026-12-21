@@ -400,12 +400,23 @@
     if (stream.firstChild !== all) stream.replaceChildren(all);
     $('people-label').hidden = !people.length;
     $('people').replaceChildren(...people.map(person => {
-      const button = node('button', person.name);
-      const age = ageLabel(person.latest, 'time');
+      const button = node(person.turn ? 'button' : 'span', person.name);
       const when = new Date(person.latest * 1000);
-      age.dateTime = when.toISOString();
-      button.append(' ', age);
-      button.title = 'Go to last contribution · ' + when.toLocaleString();
+      if (person.online) {
+        button.classList.add('online');
+        button.title = person.online + (person.online === 1 ? ' session online' : ' sessions online');
+        button.setAttribute('aria-label', person.name + ' · ' + button.title);
+      } else {
+        const age = ageLabel(person.latest, 'time');
+        age.dateTime = when.toISOString();
+        button.append(' ', age);
+        button.title = 'Last seen · ' + when.toLocaleString();
+      }
+      if (!person.turn) {
+        button.title += '\nNo contribution this week';
+        return button;
+      }
+      button.title += '\nGo to last contribution · ' + new Date((person.contributed || person.latest) * 1000).toLocaleString();
       button.onclick = () => {
         const streams = selected.has(id) ? selected : [...pinned, id];
         navigate(address(person.turn, '', streams), Boolean(query));
@@ -704,6 +715,10 @@
       } else items.push(b);
     }
     boardButtons();
+    if (!hasTeam) {
+      $('people-label').hidden = true;
+      $('people').replaceChildren();
+    }
     $('team-row').hidden = !hasTeam && $('boards').hidden;
     for (const el of document.querySelectorAll('#team-row > span:first-child, #team-stream')) el.hidden = !hasTeam;
     const list = $('sessions');

@@ -26,7 +26,7 @@ header { padding: 8px 12px 5px; border-bottom: 1px solid #fff; background: #2023
 #collapse[aria-expanded=true] { color: #bcddff; border-color: #699aca; background: #253c51 }
 #search-window svg { display: none; width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.6; fill: none }
 h1 { font-size: 15px; margin: 0 4px 0 1px }
-button, input, .board-selector, #links a { font: inherit; background: #292d32; border: 1px solid #454c55; color: inherit;
+button, input, .board-selector, #people > span, #links a { font: inherit; background: #292d32; border: 1px solid #454c55; color: inherit;
   border-radius: 4px; padding: 3px 8px; min-height: 26px }
 button, summary { cursor: pointer }
 button:hover, .board-selector:hover, #links a:hover { border-color: var(--link); background: #343c46 }
@@ -65,6 +65,8 @@ article[aria-current=true] { outline: 1px solid #ffdb92; outline-offset: -1px }
 #team-row > div { overflow: visible; max-height: none }
 #team-row #people { flex: 1 1 auto; min-width: 0; max-height: 86px; overflow: auto }
 #team-row #people-label { margin-left: 12px }
+#people > .online { background: #20382c; color: #91e7ae; border-color: #437961 }
+#people > button.online:hover { border-color: currentColor }
 #bands .pinned::before {
   content: ''; display: inline-block; width: 12px; height: 15px;
   margin-right: 6px; vertical-align: -3px; transform: rotate(40deg);

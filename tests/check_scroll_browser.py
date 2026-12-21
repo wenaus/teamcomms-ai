@@ -60,7 +60,8 @@ def check():
             sessions['_tcboard'] = dict(name='TC board', kind='board', latest=0, count=sum(r['session']=='_tcboard' for r in board))
             if turns[-1]['session'] == '_teamcomms':
                 sessions['_teamcomms'] = dict(name='TeamComms', kind='teamcomms', latest=turns[-1]['time'],
-                    people=[dict(name='Operator', via_ai=True, turn='tc', latest=turns[-1]['time'])])
+                    people=[dict(name='Operator', online=0, turn='tc', latest=turns[-1]['time']),
+                            dict(name='Reader', online=2, latest=turns[-1]['time'])])
             rendered = scroll.render_turns([dict(t) for t in values[start:end]], QueryParams(url.query))
             route.fulfill(json={'turns':rendered, 'sessions':sessions,
                                 'before':start > 0, 'after':end < len(values)})
@@ -379,6 +380,8 @@ def check():
         expect(page.locator('#sessions')).not_to_contain_text('TeamComms')
         expect(page.locator('#team-stream time')).to_be_visible()
         expect(page.locator('#people-label')).to_have_text('Active this week')
+        expect(page.locator('#people span.online')).to_have_text('Reader')
+        expect(page.locator('#people button time')).to_be_visible()
         page.locator('#sessions button').filter(has_text='ops').click()
         expect(page.locator('#turn-tc')).to_have_count(0)
         expect(page.locator('#people button')).to_be_visible()
