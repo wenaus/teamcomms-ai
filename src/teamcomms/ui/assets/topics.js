@@ -201,7 +201,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     if (title) b.title = title;
     return b;
   }
-  async function write(action, fields) {
+  async function write(action, fields, saved) {
     if (busy) return;
     busy = true;
     error.textContent = '';
@@ -214,11 +214,12 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
       const data = await response.json();
       if (!response.ok) throw Error(data.error || 'Could not update topics.');
       dialog.close();
+      saved?.();
       if (action === 'create' && !fields.turn)
         staged = {id:data.id, sessions:sessionKey()};
       if (action === 'create' && fields.parent) open(data.id);
       else if (action === 'merge' && current === fields.id) open(data.id);
-      else if (action === 'discard' && current === fields.id) open('');
+      else if (action === 'discard' && current === fields.id) open(fields.expected_parent || '');
       else reload(action === 'tag' || (action === 'remove' && current === fields.id));
     } catch (e) {
       const message = e.message || 'Could not update topics.';
@@ -308,33 +309,91 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
       }
       if (!hasChildren) {
         const roots = others.filter(t => !t.parent && t.id !== topic.parent);
-        if (roots.length) picker(roots, 'Move under', parent => write('parent', {id:topic.id, parent}));
+        if (roots.length) picker(roots, 'Move under', parent => moveTopic(topic, parent));
         if (topic.parent) dialog.append(button('Make top-level topic', () =>
-          write('parent', {id:topic.id, parent:null})));
+          moveTopic(topic, null)));
       }
       if (!hasChildren && others.length) picker(others, 'Merge into', target => {
         if (confirm('Move “' + topic.name + '” and its history into “' + topics.get(target).name + '”?'))
           write('merge', {id:topic.id, target});
       });
-      if (!hasChildren) dialog.append(button('Discard topic', () => {
-        if (confirm('Discard “' + topic.name + '”? The dialog will be kept.'))
-          write('discard', {id:topic.id});
-      }));
+      if (!hasChildren) dialog.append(button('Delete topic', () => confirmDelete(topic)));
     }
     dialog.append(error, button('Cancel', () => dialog.close()));
     dialog.showModal();
     input.focus();
   }
+  function confirmDelete(t) {
+    const parent = topics.get(t.parent);
+    const effect = parent ? 'Its dialog, intervals and artifacts will move to “' + parent.name + '”.'
+      : 'Its dialog will be kept. Its intervals and artifacts will disappear from this topic view.';
+    if (confirm('Delete “' + t.name + '”? ' + effect + ' This name will stay retired.'))
+      write('discard', {id:t.id, confirmed:true, expected_parent:t.parent});
+  }
+  function deleteButton(t) {
+    const b = button('×', () => confirmDelete(t), 'Delete topic ' + t.name);
+    b.className = 'topic-delete';
+    b.setAttribute('aria-label', b.title);
+    if ([...topics.values()].some(other => other.parent === t.id)) {
+      b.disabled = true;
+      b.title = 'Move the subtopics first';
+    }
+    return b;
+  }
+  let lastMove, reveal, dropTarget;
+  function clearDrop() {
+    dropTarget?.classList.remove('topic-drop');
+    dropTarget = null;
+  }
+  function moveTopic(item, parent, undo = false) {
+    const previous = item.parent;
+    write('parent', {id:item.id, parent, expected_parent:previous}, () => {
+      lastMove = undo ? null : {id:item.id, parent, previous};
+      if (parent) timeline?.expand(parent);
+      reveal = item.id;
+    });
+  }
+  function dropOnTopic(target, destination) {
+    if (destination.parent) return;
+    function allowed() {
+      const item = topics.get(dragging);
+      return item && !busy && item.id !== destination.id && item.parent !== destination.id &&
+        ![...topics.values()].some(t => t.parent === item.id);
+    }
+    target.ondragover = event => {
+      if (!allowed()) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      if (target !== dropTarget) {
+        clearDrop();
+        dropTarget = target;
+        target.classList.add('topic-drop');
+      }
+    };
+    target.ondragleave = event => {
+      if (dropTarget === target && !target.contains(event.relatedTarget)) clearDrop();
+    };
+    target.ondrop = event => {
+      clearDrop();
+      if (!allowed()) return;
+      event.preventDefault();
+      const item = topics.get(dragging);
+      dragging = '';
+      moveTopic(item, destination.id);
+    };
+  }
   function chip(t, selected) {
     const b = button(t.name, () => open(selected && !dataForTopic?.interval ? '' : t.id));
-    b.title = t.count + ' turns · ' + (t.auto ? 'Discovered' : 'Edited') + ' · Drag onto a turn';
+    b.title = t.count + ' turns · ' + (t.auto ? 'Discovered' : 'Edited') + ' · Drag onto a turn to assign, or onto a top-level topic to move under it';
     b.draggable = true;
     b.ondragstart = e => {
       dragging = t.id;
       e.dataTransfer.setData('application/x-scroll-topic', t.id);
-      e.dataTransfer.effectAllowed = 'copy';
+      e.dataTransfer.effectAllowed = 'copyMove';
     };
-    b.ondragend = () => { dragging = ''; };
+    b.ondragend = () => { dragging = ''; clearDrop(); };
+    b.dataset.topic = t.id;
+    if (!timeline) dropOnTopic(b, t);
     b.setAttribute('aria-pressed', selected);
     return b;
   }
@@ -342,9 +401,21 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     if (timeline && activity) {
       const focus = current && !activity.interval;
       const items = focus ? [topics.get(current), ...listed.filter(t => t.parent === current)].filter(Boolean) : listed;
-      return timeline.plot({band, data:activity, items, current, all:!focus && all,
+      timeline.plot({band, data:activity, items, current, all, dropOnTopic, deleteButton,
         toggle:() => { all = !all; draw(); }, redraw:draw,
         add:button('+ Topic', () => editor(), 'Create a topic and drag the name onto a turn')});
+      const moved = topics.get(lastMove?.id);
+      if (moved && moved.parent === lastMove.parent) {
+        const line = band.querySelector('.time-controls');
+        const undo = button('Undo move', () => moveTopic(moved, lastMove.previous, true),
+          'Undo moving ' + moved.name);
+        line.querySelector('.time-hint').before(undo);
+      } else lastMove = null;
+      if (reveal) {
+        band.querySelector('[data-topic="' + CSS.escape(reveal) + '"]')?.scrollIntoView({block:'nearest'});
+        reveal = null;
+      }
+      return;
     }
     const list = node('div');
     const filter = listed.find(t => t.id === current);

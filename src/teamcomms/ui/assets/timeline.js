@@ -121,11 +121,31 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
       Math.max(4, box.top-menu.offsetHeight-2)) + 'px';
     menu.scrollTop = 0;
   }
-  function artifactRow(tracks, refs, start, width) {
+  let sort = 'recent';
+  try { if (localStorage.getItem('scroll.topicSort') === 'alpha') sort = 'alpha'; } catch {}
+  function artifactRow(tracks, refs, start, width, redraw) {
     const row = node('div', undefined, 'time-lane artifact-lane');
     const line = node('div', undefined, 'time-line');
     const title = 'Artifacts · ' + refs.length;
-    row.append(artifactLabel?.(title) || node('span', title), line);
+    const tools = node('div', undefined, 'lane-tools');
+    for (const [order, label] of [['recent', 'Most recent topics first'], ['alpha', 'Sort topics alphabetically']]) {
+      const control = button('A↓Z', () => {
+        sort = order;
+        try { localStorage.setItem('scroll.topicSort', sort); } catch {}
+        const band = tracks.parentElement;
+        redraw();
+        band.querySelector('.topic-sort[aria-pressed=true]')?.focus();
+      }, label);
+      control.className = 'topic-sort';
+      control.setAttribute('aria-label', label);
+      control.setAttribute('aria-pressed', order === sort);
+      if (order === 'recent') control.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+        '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.4"/>' +
+        '<path d="M12 6.5v5.8l4 2.4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      tools.append(control);
+    }
+    tools.append((refs.length && artifactLabel?.(title)) || node('span', title));
+    row.append(tools, line);
     tracks.append(row);
     let previousWidth = 0;
     function arrange() {
@@ -168,7 +188,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
     artifactResize.observe(line);
   }
   const expanded = new Set();
-  function plot({band, data, items, current, all, toggle, add, redraw}) {
+  function plot({band, data, items, current, all, toggle, add, redraw, dropOnTopic, deleteButton}) {
     artifactResize?.disconnect();
     dismiss();
     markerByRef.clear();
@@ -190,7 +210,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
 
     if (relevant.length < items.length || all)
       bar.append(button(all ? 'In range' : 'Browse topics', toggle,
-        all ? 'Only topics in this window' : 'Browse all topics, including unreviewed matches'));
+        all ? 'Only topics in this window' : 'Browse all topics'));
     bar.append(add);
     const labels = node('div', undefined, 'time-scale');
     const hint = node('span', '', 'time-hint');
@@ -216,10 +236,11 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
     }
     labels.append(node('span'), ticks);
     band.append(labels, tracks);
-    if (artifacts.length) artifactRow(tracks, artifacts, start, width);
+    artifactRow(tracks, artifacts, start, width, redraw);
+    const byName = new Intl.Collator(undefined, {sensitivity:'base', numeric:true});
+    const latest = t => all ? t.latest : lanes[t.id]?.at(-1)?.end || t.latest;
     const sorted = [...visible].sort((a, b) =>
-      Number(b.id === current) - Number(a.id === current) ||
-      (lanes[b.id]?.at(-1).end || 0) - (lanes[a.id]?.at(-1).end || 0));
+      (sort === 'recent' && latest(b) - latest(a)) || byName.compare(a.name, b.name));
     const children = new Map();
     const ids = new Set(sorted.map(t => t.id));
     for (const t of sorted) {
@@ -248,6 +269,8 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
         name.append(arrow);
       } else if (children.has(t.parent)) name.classList.add('subtopic');
       name.append(chip(t, t.id === current));
+      if (deleteButton) name.append(deleteButton(t));
+      dropOnTopic?.(name, t);
       const line = node('div', undefined, 'time-line');
       row.append(name, line);
       tracks.append(row);
@@ -476,7 +499,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
       : day(startAt) + ' ' + minute(startAt) + ' – Live';
     return defaultText + ' · ' + hours + 'h';
   }
-  return {plot, browsing, bindReference, track, color, boundary, mark, restore, parameters, title, showPicker, label,
+  return {plot, expand: id => expanded.add(id), browsing, bindReference, track, color, boundary, mark, restore, parameters, title, showPicker, label,
     fixed:() => Boolean(interval || until),
     select(span) { active = span; }};
 };

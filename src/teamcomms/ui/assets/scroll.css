@@ -264,6 +264,8 @@ article .handoff div { cursor: text; white-space: pre-wrap; overflow-wrap: anywh
 #topic-row button[draggable][aria-pressed=true] { color: white; border-color: var(--mint) }
 .meta button.subject { font-weight: normal; color: var(--muted); border-bottom: 1px dashed currentColor }
 .meta button.subject.assigned { color: var(--mint); border-bottom-style: solid }
+#topic-row .topic-drop { background: color-mix(in srgb, var(--mint) 18%, transparent);
+  border-radius: 2px; outline: 1px solid var(--mint) }
 article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
 #topic-editor { color: inherit; background: #202328; border: 1px solid #596471; border-radius: 6px;
   padding: 16px; width: min(440px, 94vw) }
@@ -358,7 +360,7 @@ body:has(#sources.artifact-details:not([hidden])) main { min-height: min(22dvh, 
 #time-presets button { font-size: 12px; padding: 2px 6px }
 #time-live { margin-right: auto; color: var(--mint) }
 #time-form button[type=submit] { color: #bcddff; border-color: #699aca; background: #253c51 }
-#topic-row.with-time { display: block; --name-width: clamp(110px, 18vw, 204px); margin-top: 4px }
+#topic-row.with-time { display: block; --name-width: clamp(137px, 18vw, 204px); margin-top: 4px }
 #topic-row .time-controls { align-items: center; gap: 5px; margin-bottom: 2px }
 .time-controls button { padding: 0 6px; min-height: 20px; font-size: 11.5px }
 .time-controls button:first-child { padding-left: 0; border-color: transparent; background: transparent; color: var(--muted) }
@@ -367,9 +369,17 @@ body:has(#sources.artifact-details:not([hidden])) main { min-height: min(22dvh, 
 header:has(#topic-row:not([hidden]) .topic-lanes) { max-height: 75dvh }
 #topic-row .topic-lanes { display: block; max-height: none; overflow: visible }
 .artifact-lane { height: 18px; color: var(--mint); font-size: 11px }
-.artifact-lane > span { padding-left: 4px }
-.artifact-lane > button { text-align: left; min-height: 16px; padding: 0 4px; background: none; border: none }
-.artifact-lane > button:hover, #links-label button:hover { text-decoration: underline }
+.lane-tools { display: flex; align-items: center; gap: 2px; white-space: nowrap }
+.lane-tools button { min-height: 16px; padding: 0 2px; border: none; background: none; font-size: 11px }
+.lane-tools > :last-child { margin-left: auto; text-align: right; padding-right: 0 }
+.lane-tools > button:last-child:hover, #links-label button:hover { text-decoration: underline }
+.lane-tools .topic-sort { color: var(--muted); font-weight: 600 }
+.topic-sort svg { width: 15px; height: 15px; display: block }
+.lane-tools .topic-sort:is([aria-pressed=true],:hover) { color: var(--mint); background: #31443f }
+.lane-name .topic-delete { color: #f48383; min-height: 15px; width: 16px; line-height: 15px;
+  font-size: 14px; padding: 0; border: none; background: transparent }
+.lane-name .topic-delete:disabled { visibility: hidden }
+.lane-name .topic-delete:hover { color: white; background: #943a40 }
 .artifact-lane .artifact-marker { position: absolute; top: 50%; transform: translate(-50%,-50%);
   text-align: center; font: bold 16px/18px monospace; color: var(--mint); background: #202328;
   width: 18px; height: 18px; min-height: 0; padding: 0; border: none; border-radius: 3px }
