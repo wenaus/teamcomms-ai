@@ -307,10 +307,14 @@ article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
   background: #24282d; border: 1px solid #454c55; border-left: 0 }
 #sources:not(.artifact-details) .product:is(.ref-match,:hover,:focus-within) .artifact-type {
   background: #244c43; color: white; border-color: var(--mint) }
-/* Grow the pinned section with the list. For very long lists the page itself
-   can extend past the viewport, leaving the dialog accessible below it. */
-header:has(#bands #sources.artifact-details:not([hidden])) { flex: none; max-height: none; overflow: visible }
-body:has(#sources.artifact-details:not([hidden])) main { min-height: min(22dvh, 10rem) }
+/* Size the pin to every row, including wrapped tags below the plot. When
+   the whole stack cannot fit, let the page scroll and keep dialog accessible. */
+header:has(#tag-row:not([hidden]), #sources.artifact-details:not([hidden])) {
+  flex: none; max-height: none; overflow: visible
+}
+body:has(#tag-row:not([hidden]), #sources.artifact-details:not([hidden])) main {
+  min-height: min(22dvh, 10rem)
+}
 #sources.artifact-details #links {
   display: grid; justify-content: start;
   grid-template-columns: fit-content(43%) max-content fit-content(32%) fit-content(18ch) fit-content(14ch) max-content max-content;
@@ -373,8 +377,6 @@ body:has(#sources.artifact-details:not([hidden])) main { min-height: min(22dvh, 
 .time-controls button { padding: 0 6px; min-height: 20px; font-size: 11.5px }
 .time-controls button:first-child { padding-left: 0; border-color: transparent; background: transparent; color: var(--muted) }
 .time-hint { color: var(--link); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis }
-/* Fit the plot to its rows. Leave room for dialog even with the full catalogue open. */
-header:has(#topic-row:not([hidden]) .topic-lanes) { max-height: 75dvh }
 #topic-row .topic-lanes { display: block; max-height: none; overflow: visible }
 .artifact-lane { height: 18px; color: var(--mint); font-size: 11px }
 .lane-tools { display: flex; align-items: center; gap: 1px; white-space: nowrap }
