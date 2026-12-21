@@ -81,14 +81,17 @@ __NAV__
 </dialog>
 <dialog id="time-picker" aria-labelledby="time-heading">
   <form id="time-form">
-    <strong id="time-heading">Dialog interval</strong>
+    <div class="time-heading">
+      <strong id="time-heading">Dialog interval</strong>
+      <output id="time-total" for="time-from time-to"></output>
+    </div>
     <div id="time-presets"></div>
     <label>Start <input type="datetime-local" id="time-from" required></label>
     <div id="time-range" role="group" aria-label="Dialog interval">
       <div id="time-track">
         <div id="time-selection">
           <span data-edge="start"></span>
-          <output id="time-duration" for="time-from time-to"></output>
+          <span id="time-duration" aria-hidden="true"></span>
           <span data-edge="end"></span>
         </div>
       </div>

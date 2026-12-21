@@ -232,8 +232,10 @@ article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
 #time-picker::backdrop { background: #0008 }
 #time-form { display: grid; gap: 7px }
 #time-form label, #time-presets, .time-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px }
-#time-form label, .time-end { justify-content: space-between }
-.time-end { display: flex; align-items: center; flex-wrap: wrap; gap: 5px }
+.time-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 6px }
+#time-total { color: var(--link); font-weight: bold }
+#time-form label { justify-content: flex-start }
+.time-end { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px }
 #time-now { width: min(27ch,100%); text-align: left; color: var(--mint) }
 #time-form input { width: min(27ch,100%) }
 #time-range { min-width: 0; padding: 3px 0; user-select: none; -webkit-user-select: none }

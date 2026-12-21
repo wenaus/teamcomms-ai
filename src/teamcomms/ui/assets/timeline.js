@@ -171,7 +171,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
     bar.style.width = size + 'px';
     const minutes = (b-a)/60;
     const parts = [Math.floor(minutes/1440) + 'd', Math.floor(minutes/60)%24 + 'h', minutes%60 + 'm'];
-    duration.textContent = parts.filter(p => parseInt(p)).join(' ');
+    el('time-total').textContent = duration.textContent = parts.filter(p => parseInt(p)).join(' ');
     duration.hidden = size < duration.textContent.length * 8 + 40;
     scale.firstChild.textContent = stamp(snap(origin));
     scale.lastChild.textContent = snap(origin + span) >= live ? 'Live' : stamp(snap(origin + span)-60);
@@ -218,15 +218,37 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
     fit();
   };
 
-  // Keep the opposite time fixed. Beyond the outer tenth, holding the
-  // edge keeps expanding the clock even when the pointer runs out of room.
+  function anchorScale(width) {
+    span = width;
+    const fixed = drag.edge === 'start' ? drag.high : drag.low;
+    origin = clamp(fixed - drag.anchor * span, 60, live-span);
+  }
   function resizeBar() {
-    const {edge, position, low, high} = drag;
-    const time = snap(origin + position * span);
-    if (edge === 'start') a = clamp(time, 60, b-60);
-    else if (edge === 'end') b = clamp(time, a+60, live);
-    else {
-      a = clamp(time, 60, live-(high-low));
+    const {edge, position, initial, anchor, base, expanded, low, high} = drag;
+    if (edge) {
+      const left = edge === 'start';
+      // Unwind the zoom on the way back. Returning to the grab point
+      // restores the original times even after a long hold at the rail.
+      const room = (left ? 0 : 1) - initial;
+      const outward = room ? clamp((position-initial) / room, 0, 1) : 0;
+      anchorScale(base * Math.pow(expanded/base, outward));
+      // Trade travel for precision near the other end. Keep a third of
+      // the rail for the selection as its duration approaches one minute.
+      const distance = left ? anchor-position : position-anchor;
+      const minWidth = 1/3;
+      if (distance < minWidth) {
+        const fraction = Math.max(0, distance) / minWidth;
+        const length = Math.max(60, snap(base * minWidth * fraction * fraction));
+        anchorScale(length / minWidth);
+        if (left) a = high-length;
+        else b = low+length;
+      } else {
+        const time = snap(origin + position * span);
+        if (left) a = clamp(time, 60, b-60);
+        else b = clamp(time, a+60, live);
+      }
+    } else {
+      a = clamp(snap(origin + position * span), 60, live-(high-low));
       b = a + high-low;
     }
     writeFields();
@@ -235,16 +257,15 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
   function expand(t) {
     zoom = 0;
     if (!drag) return;
-    const {edge, position, anchor} = drag;
+    const {edge, position} = drag;
     const left = edge === 'start';
     const pressure = clamp(1 - 10*(left ? position : 1-position), 0, 1);
     if (!pressure || (left ? a <= 60 : b >= live)) return;
     const dt = clamp(t-drag.tick, 0, 64);
     drag.tick = t;
-    span = Math.min(live-60, span * Math.pow(2, dt*pressure/750));
-    origin = clamp((left ? b : a) - anchor*span, 60, live-span);
+    drag.expanded = Math.min(live-60, drag.expanded * Math.pow(2, dt*pressure/750));
     resizeBar();
-    if (span < live-60 && (left || origin+span < live)) zoom = requestAnimationFrame(expand);
+    if (drag.expanded < live-60 && (left || origin+span < live)) zoom = requestAnimationFrame(expand);
   }
   bar.onpointerdown = e => {
     if (drag || e.button !== 0 || !e.isPrimary) return;
@@ -253,7 +274,8 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
     const rect = rail.getBoundingClientRect();
     const position = ((edge === 'end' ? b : a)-origin)/span;
     drag = {id:e.pointerId, edge, low:a, high:b, x:e.clientX, width:rect.width,
-      position, initial:position, anchor:((edge === 'start' ? b : a)-origin)/span};
+      position, initial:position, base:span, expanded:span,
+      anchor:((edge === 'start' ? b : a)-origin)/span};
     bar.setPointerCapture(e.pointerId);
   };
   bar.onpointermove = e => {
