@@ -1036,7 +1036,6 @@
     if (row.audience) top.append(node('span', '→ ' + row.audience));
     if (row.boardTitle) top.append(node('strong', row.boardTitle, 'board-item-title'));
     top.append(meta);
-    if (row.boardVersion) labelRow(row, top);
     topicUI?.decorate(article, top, parts);
     if (filtered) {
       const id = 'joined-' + row.id;
@@ -1123,6 +1122,7 @@
       pill.onclick = () => filterTag(label);
       top.append(pill);
     }
+    if (row.boardVersion) labelRow(row, top);
     const body = node('div');
     article.append(top, body);
     if (row.handoff) {

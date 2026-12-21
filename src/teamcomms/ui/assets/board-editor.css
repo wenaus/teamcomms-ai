@@ -121,6 +121,7 @@ article .meta .board-labels button,#board-editor .board-labels button {
 :is(article .meta,#board-editor) .board-labels .bl-tag.assigned {color:#bfdefb;background:#213c54;border-color:#486b89}
 :is(article .meta,#board-editor) .board-labels button:hover {border-color:#b2d8f3}
 .meta .board-item-title {color:#f8f9fc;font-size:15px;overflow-wrap:anywhere}
+.meta .board-labels {margin-inline-start:auto;justify-content:flex-end;max-width:100%}
 #board-editor .board-labels {font-size:14px;padding:4px 14px;max-height:16vh;overflow:auto;flex-shrink:0}
 #board-editor.be-history-open :is(.board-labels,#board-delete-item) {display:none}
 #board-editor #board-delete-item,.board-picker .bl-remove {margin-right:auto;color:#ffbcb6;border-color:#854945;background:#39262a}
