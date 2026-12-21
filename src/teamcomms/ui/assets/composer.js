@@ -173,30 +173,55 @@ window.scrollComposer = function ({refresh, resize}) {
     checkHealth();
     setInterval(() => { if (!document.hidden) checkHealth(); }, 60000);
   } else health.hidden = true;
+  // Team messages never enter the private prompt broker. The human reviews
+  // a fresh destination list on TeamComms before any publishing request.
+  const teamId = id => id?.startsWith('team:');
+  function teamChoices(directory) {
+    if (!config.dataset.team || !directory?.owner) return [];
+    const people = directory.people || [];
+    const count = people.reduce((n, p) => n + p.count, 0);
+    return [{id:'all', name:'All', count}, ...people].map(p => ({
+      id:'team:' + p.id, name:'TeamComms · ' + p.name, owner:directory.owner, target:p.id,
+      summary:directory.people ? p.count + ' online' : 'Check availability on TeamComms',
+    }));
+  }
+  function openReview(chosen) {
+    const url = new URL(config.dataset.team);
+    url.hash = new URLSearchParams({draft:JSON.stringify({
+      owner:chosen.owner, target:chosen.target, message_id:request, content:field.value,
+    })}).toString();
+    window.open(url.href, '_blank', 'noopener,noreferrer');
+    report('Review and send in the TeamComms tab · Draft retained here');
+  }
   function controls() {
     const chosen = choices.find(s => s.id === target);
     const value = chosen ? chosen.state || 'unknown' : 'offline';
     const activityLabel = {active:'Working', idle:'Idle', offline:'Unreachable', unresponsive:'Unresponsive'}[value] || 'State unknown';
-    const summary = target ? (chosen?.name || label) + ' · ' + activityLabel : '';
+    const team = teamId(target);
+    const summary = target ? (chosen?.name || label) + ' · ' + (chosen?.summary || activityLabel) : '';
+    send.textContent = team ? 'Review' : 'Send';
+    field.placeholder = team ? 'Write a TeamComms message…' : 'Write a prompt…';
+    field.setAttribute('aria-label', team ? 'TeamComms message' : 'Prompt');
     state.hidden = !summary;
     state.dataset.state = value;
-    state.title = 'Last reported session activity. Updates can take about 15 seconds.';
+    state.title = team ? 'Recipients are checked again on TeamComms.' : 'Last reported session activity. Updates can take about 15 seconds.';
     if (state.textContent !== summary) state.textContent = summary;
     send.disabled = pending || !chosen || chosen.state === 'unresponsive' || !field.value.trim();
     picker.disabled = pending;
     field.readOnly = pending;
-    const hint = !chosen ? 'Choose a live session' : chosen.delivery === 'codex_app_server'
+    const hint = !chosen ? 'Choose a live session' : team ? 'Review as yourself in a new tab' : chosen.delivery === 'codex_app_server'
       ? 'Start a turn or steer the current turn' : chosen.delivery === 'claude_socket'
       ? 'Send at the next turn boundary' : 'Queue for the next input';
     picker.title = chosen ? label + ' · ' + hint : hint;
-    send.title = 'Shift-Return to send · ' + picker.title;
+    send.title = (team ? 'Shift-Return to review · ' : 'Shift-Return to send · ') + picker.title;
   }
   function populate() {
     if (!manual && !pending && !(field.value && target)) {
-      const matches = choices.filter(s => scope && (s.name === scope || s.native_id === scope));
+      const matches = choices.filter(s => !teamId(s.id) && scope && (s.name === scope || s.native_id === scope));
       target = matches.length === 1 ? matches[0].id : '';
     }
     items = choices.map(s => {
+      if (teamId(s.id)) return [s.id, s.name];
       const duplicate = choices.some(t => t.id !== s.id && t.name === s.name && t.host === s.host);
       return [s.id, [s.name, s.host, s.model || s.client, duplicate && s.native_id.slice(0,8),
                      ['codex_queue','pull'].includes(s.delivery) && 'queued'].filter(Boolean).join(' · ')];
@@ -204,13 +229,13 @@ window.scrollComposer = function ({refresh, resize}) {
     const selected = items.find(([id]) => id === target);
     if (selected) {
       label = selected[1];
-      remember(target);
+      if (!teamId(target)) remember(target);
     } else if (target) items.push([target, label + ' · offline']);
     else label = '';
     const title = target ? label + (selected ? '' : ' · offline') : 'Choose session';
     if (picker.textContent !== title) picker.textContent = title;
     try {
-      if (target) sessionStorage.setItem(destinationKey, JSON.stringify({target, label}));
+      if (target && !teamId(target)) sessionStorage.setItem(destinationKey, JSON.stringify({target, label}));
       else sessionStorage.removeItem(destinationKey);
     } catch { /* The picker also works without tab storage. */ }
     controls();
@@ -234,18 +259,24 @@ window.scrollComposer = function ({refresh, resize}) {
       return activity[session?.name]?.latest || activity[session?.native_id]?.latest || 0;
     };
     menu.replaceChildren();
-    for (const [id, title] of [...items].sort(([a], [b]) => score(a) - score(b))) {
+    const team = items.filter(([id]) => teamId(id));
+    const sessions = items.filter(([id]) => !teamId(id)).sort(([a], [b]) => score(a) - score(b));
+    for (const [id, title] of [...team, ...sessions]) {
       const option = document.createElement('button');
       option.type = 'button';
       option.setAttribute('role', 'menuitemradio');
       option.setAttribute('aria-checked', String(id === target));
       option.tabIndex = -1;
       option.textContent = title;
+      if (teamId(id)) option.className = 'team-option';
       option.disabled = !choices.some(s => s.id === id);
       option.onclick = () => {
         closeMenu();
         if (!choices.some(s => s.id === id)) return;
-        if (id !== target) request = '';
+        if (id !== target) {
+          request = '';
+          if (teamId(id) || teamId(target)) last = null;
+        }
         manual = true;
         target = id;
         populate();
@@ -260,7 +291,8 @@ window.scrollComposer = function ({refresh, resize}) {
     picker.setAttribute('aria-expanded', 'true');
     sizeMenu();
     menu.scrollTop = menu.scrollHeight;
-    [...menu.children].reverse().find(el => !el.disabled)?.focus({preventScroll:true});
+    const current = menu.querySelector('[aria-checked=true]:enabled');
+    (current || [...menu.children].reverse().find(el => !el.disabled))?.focus();
   }
   picker.onclick = () => menu.hidden ? openMenu() : closeMenu();
   wrapper.onkeydown = e => {
@@ -311,6 +343,11 @@ window.scrollComposer = function ({refresh, resize}) {
     if (send.disabled || pending) return;
     request ||= crypto.randomUUID();
     save();
+    if (teamId(target)) {
+      const chosen = choices.find(s => s.id === target);
+      if (chosen) openReview(chosen);
+      return;
+    }
     pending = true;
     last = null;
     controls();
@@ -361,11 +398,11 @@ window.scrollComposer = function ({refresh, resize}) {
       scope = next;
       populate();
     },
-    update(targets, result, sessions, queued) {
+    update(targets, result, sessions, queued, directory) {
       queue = queued || [];
       indicator();
       activity = sessions || {};
-      choices = targets || [];
+      choices = [...(targets || []), ...teamChoices(directory)];
       populate();
       receipt(result);
     },

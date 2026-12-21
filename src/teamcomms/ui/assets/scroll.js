@@ -1196,7 +1196,7 @@
       $('error').hidden = true;
       if (!dir) opened = data.opened || 0;
       if (data.sync) earlierArrivals(data.sync.earlier);
-      if (!data.restored) composer?.update(data.promptTargets, data.promptReceipt, data.sessions, data.queuedPrompts, data.health);
+      if (!data.restored) composer?.update(data.promptTargets, data.promptReceipt, data.sessions, data.queuedPrompts, data.teamTargets);
       topicData = data.topics;
       topicUI?.update(data.topics, subject);
       // A background check for newer dialog intentionally omits the search.

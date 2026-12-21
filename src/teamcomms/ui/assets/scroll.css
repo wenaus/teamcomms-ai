@@ -94,6 +94,8 @@ body:has(#composer:not([hidden]))::after { content: ""; flex: 0 0 var(--composer
   background: #202328; box-shadow: 0 5px 18px #0009 }
 #prompt-options button { display: block; width: 100%; text-align: left; background: transparent;
   border: none; padding: 5px 9px; overflow-wrap: anywhere }
+#prompt-options button.team-option { color: #92dbd4 }
+#prompt-options button.team-option + button:not(.team-option) { border-top: 1px solid #535a62 }
 #prompt-options button[aria-checked=true] { background: #253c51; color: #bcddff }
 #prompt-options button:hover, #prompt-options button:focus-visible { background: #35434e }
 #prompt-text { width: 100%; resize: none; max-height: 66dvh; overflow-y: auto; line-height: 1.5 }
