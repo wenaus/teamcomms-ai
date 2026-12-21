@@ -62,8 +62,8 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
     const visible = all ? items : relevant;
 
     if (relevant.length < items.length || all)
-      bar.append(button(all ? 'In range' : 'All (' + items.length + ')', toggle,
-        all ? 'Only topics in this window' : 'Include topics outside this window'));
+      bar.append(button(all ? 'In range' : 'Browse topics', toggle,
+        all ? 'Only topics in this window' : 'Browse all topics, including unreviewed matches'));
     bar.append(add);
     const labels = node('div', undefined, 'time-scale');
     const hint = node('span', '', 'time-hint');
@@ -77,7 +77,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
     band.hidden = false;
     if (collapsed) return;
     if (!visible.length) {
-      hint.textContent = 'No topics in this window';
+      hint.textContent = 'No highlights in this window';
       return;
     }
     const ticks = node('div', undefined, 'time-ticks');
@@ -101,7 +101,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
       row.append(name, line);
       tracks.append(row);
       for (const segment of lanes[t.id] || []) {
-        const text = period(segment) + ' · ' + segment.count + (segment.count === 1 ? ' turn' : ' turns');
+        const text = (segment.title ? segment.title + ' · ' : '') + period(segment) + ' · ' + segment.count + (segment.count === 1 ? ' turn' : ' turns');
         const b = button('', () => go({topic:t.id, first:segment.first, turn:segment.first, hours, until:end}),
           t.name + ' · ' + text);
         b.className = 'time-segment';
@@ -133,6 +133,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
       tag.style.color = color(other);
       group.append(tag);
     }
+    if (active.title) group.append(node('span', active.title));
     summary.insertBefore(group, summary.children[1]);
   }
   function mark(article, top, row, id) {
