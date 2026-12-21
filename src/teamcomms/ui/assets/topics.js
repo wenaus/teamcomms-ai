@@ -73,7 +73,9 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     const day = stamp => new Date(stamp*1000).toLocaleDateString('en-GB',
       {day:'numeric', month:'short', year:'numeric'});
     const period = !dataForTopic.interval && stats.count ? [...new Set([day(stats.first), day(stats.last)])].join(' – ') : '';
-    const meta = [count(stats.count, 'turn'), count(stats.sessions, 'session'), period].filter(Boolean);
+    const meta = dataForTopic.interval?.title
+      ? [count(stats.count, 'turn'), dataForTopic.interval.title]
+      : [count(stats.count, 'turn'), count(stats.sessions, 'session'), period].filter(Boolean);
     summary.replaceChildren(node('strong', t.name),
       button('Edit', () => editor({topic:t})),
       button('Clear', () => open(''), 'Clear topic filter'),

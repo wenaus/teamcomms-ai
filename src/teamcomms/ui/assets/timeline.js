@@ -101,7 +101,8 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
       row.append(name, line);
       tracks.append(row);
       for (const segment of lanes[t.id] || []) {
-        const text = (segment.title ? segment.title + ' · ' : '') + period(segment) + ' · ' + segment.count + (segment.count === 1 ? ' turn' : ' turns');
+        const text = segment.count + (segment.count === 1 ? ' turn' : ' turns') +
+          (segment.title ? ' · ' + segment.title : '') + ' · ' + period(segment);
         const b = button('', () => go({topic:t.id, first:segment.first, turn:segment.first, hours, until:end}),
           t.name + ' · ' + text);
         b.className = 'time-segment';
@@ -133,7 +134,6 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
       tag.style.color = color(other);
       group.append(tag);
     }
-    if (active.title) group.append(node('span', active.title));
     summary.insertBefore(group, summary.children[1]);
   }
   function mark(article, top, row, id) {
