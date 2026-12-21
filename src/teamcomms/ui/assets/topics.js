@@ -27,6 +27,26 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
   const list = document.getElementById('links');
   let display = '', detailed = false, scope = null, dataForTopic = null;
   const toggle = button('Artifacts', () => setDisplay(display, !detailed));
+  const search = node('input');
+  search.type = 'search';
+  search.id = 'artifact-search';
+  search.placeholder = 'Search by name';
+  search.autocomplete = 'off';
+  search.setAttribute('aria-label', 'Search artifacts by name');
+  search.setAttribute('aria-controls', 'links');
+  const matches = node('span', '', 'artifact-count');
+  matches.setAttribute('role', 'status');
+  function filterNames() {
+    const query = search.value.trim().toLocaleLowerCase();
+    let count = 0;
+    for (const row of list.children) {
+      row.hidden = !row.firstElementChild.textContent.toLocaleLowerCase().includes(query);
+      if (!row.hidden) count++;
+    }
+    const total = list.childElementCount;
+    matches.textContent = query ? count + ' of ' + total : String(total);
+  }
+  search.oninput = () => { filterNames(); resized(); };
   const plotToggle = button('Artifacts', () => {
     // A saved interval has the full overview plot above a narrower digest.
     const mode = !dataForTopic || dataForTopic.interval ? 'overview' : 'artifacts';
@@ -41,6 +61,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
   function setDisplay(mode, expand = false) {
     display = mode;
     detailed = expand;
+    if (!detailed) search.value = '';
     titleLine();
     refreshLinks();
     resized();
@@ -135,7 +156,8 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
       label.title = 'Links throughout this topic';
     } else {
       label.removeAttribute('title');
-      if (!label.contains(toggle)) label.replaceChildren(toggle);
+      if (!label.contains(toggle)) label.replaceChildren(toggle, search, matches);
+      if (detailed) filterNames();
     }
     updateLabels();
   }
@@ -348,6 +370,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
         scope = view;
         display = id && !data.interval ? 'artifacts' : '';
         detailed = false;
+        search.value = '';
       }
       const next = JSON.stringify([id, data]);
       if (next === signature || dragging) return;

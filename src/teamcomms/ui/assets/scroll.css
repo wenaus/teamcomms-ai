@@ -245,6 +245,11 @@ article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
 #links-label button { padding: 0; background: none; border: none; color: var(--link); white-space: nowrap }
 #links-label button::after { content: ' ▸' }
 #links-label button[aria-expanded=true]::after { content: ' ▾' }
+#sources:not(.artifact-details) :is(#artifact-search, .artifact-count) { display: none }
+#sources.artifact-details { display: block }
+#sources.artifact-details #links-label { display: flex; align-items: center; gap: 8px; margin-bottom: 3px }
+#artifact-search { width: 28ch; min-width: 0; min-height: 22px; padding-block: 1px }
+.artifact-count { white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums }
 #sources:not(.artifact-details) .product > :not(a,.artifact-type) { display: none }
 .artifact-type { white-space: nowrap; color: var(--muted); font-size: 11px }
 #sources:not(.artifact-details) .artifact-type { display: flex; align-items: center; padding: 0 5px;
