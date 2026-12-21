@@ -26,6 +26,7 @@
 #board-editor .be-tools {gap:10px 18px}
 #board-editor .be-tools .be-format {gap:2px}
 #board-editor .be-format button {background:transparent;border-color:transparent;padding:4px 8px}
+#board-editor #be-clean {width:11ch;flex:none;font:inherit;padding:4px 0;color:inherit;background:#282f39;border:0;border-radius:4px}
 #board-editor #be-search {padding-top:0}
 #be-panes {flex:1;display:grid;min-height:170px;background:#161a1f;border-block:1px solid var(--be-line);grid-template: minmax(0,1fr) / minmax(0,1fr)}
 #be-panes.split {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -74,3 +75,39 @@
   #board-editor #be-search input {width:46%}
 }
 #board-editor [hidden] {display:none!important}
+
+/* History shares the dialog, leaving the source, cursor and undo stack in place. */
+#board-editor.be-history-open :is(#board-title,.be-tools,#be-panes,#be-search,#board-cancel,#board-save,#position) {display:none}
+#board-editor.be-history-open .be-foot:not(:has(#be-status:not(:empty))) {display:none}
+#board-editor #be-history {margin-left:auto}
+#board-editor #be-history:not([hidden]) + #be-expand {margin-left:0}
+#be-versions {flex:1;min-height:250px;display:grid;grid-template-columns:235px minmax(0,1fr);grid-template-rows:minmax(0,1fr);border-top:1px solid var(--be-line)}
+#be-versions :is(.bh-work,.bh-index) {display:flex;flex-direction:column;min-height:0}
+#be-versions .bh-index {background:#1b2027;border-right:1px solid var(--be-line);padding:12px;gap:10px}
+#be-versions .bh-list {overflow:auto;display:flex;flex-direction:column;gap:6px}
+#be-versions .bh-list button {flex:none;text-align:left;padding:9px 10px;overflow-wrap:anywhere}
+#be-versions .bh-list :is(strong,span,small) {display:block}
+#be-versions .bh-list :is(span,small) {color:var(--be-soft);font:14px/1.55 system-ui,sans-serif}
+#be-versions :is(.bh-tools,.bh-actions) {display:flex;flex-wrap:wrap;align-items:center;padding:10px 14px;gap:8px}
+#be-versions .bh-tools a {color:#a3d5ff;margin-left:auto}
+#be-versions .bh-notice:not(:empty) {padding:8px 14px;background:#443823;color:#ffdfac}
+#be-versions .bh-actions span {flex:1 1 200px;color:var(--be-soft);font:15px/1.4 system-ui,sans-serif}
+#be-versions .bh-actions button:enabled {color:#b3eed4;border-color:#7bcaa5}
+#be-versions .bh-content {flex:1;overflow:auto;background:#161a1f;border-block:1px solid var(--be-line);padding:12px 0;overflow-wrap:anywhere}
+#be-versions .bh-content pre {white-space:pre-wrap;background:none;color:inherit;font:15px/1.6 monospace;margin:0;padding:0 14px;border:0;border-radius:0;overflow-wrap:anywhere}
+#be-versions .bh-content .del {background:#42282e;color:#ffc6c5}
+#be-versions .bh-content .add {background:#183932;color:#b1f2d0}
+#be-versions .bh-legend,#be-versions .bh-content strong {display:block;padding:0 14px 10px;color:#b7dafa;white-space:pre-wrap}
+#be-versions .bh-both {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#be-versions .bh-both div + div {border-left:1px solid var(--be-line)}
+@media(max-width:760px) {
+  #be-versions {grid-template: auto minmax(0,1fr) / minmax(0,1fr)}
+  #be-versions .bh-index {flex-direction:row;padding:6px;border:0}
+  #be-versions .bh-index > strong {display:none}
+  #be-versions .bh-list {flex-direction:row}
+  #be-versions .bh-list button {max-width:190px;padding:4px 8px}
+  #be-versions :is(.bh-tools,.bh-actions) {padding:6px;gap:5px;font-size:13px}
+  #be-versions .bh-content pre {padding:0 7px;font-size:14px}
+  #be-versions .bh-both {grid-template-columns:minmax(0,1fr);gap:16px}
+  #be-versions .bh-both div + div {border-left:0;border-top:1px solid var(--be-line);padding-top:14px}
+}

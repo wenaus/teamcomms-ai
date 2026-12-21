@@ -34,10 +34,16 @@ def check():
                 <script defer src="/assets/vendor/codemirror/5.65.18/mode/markdown/markdown.min.js"></script>
                 <script defer src="/assets/vendor/turndown-7.2.0.js"></script>
                 <script defer src="/assets/editor.js"></script>
+                <script defer src="/assets/board-history.js"></script>
                 <script defer src="/assets/board-editor.js"></script>"""))
         elif url.path == '/board':
             body = route.request.post_data_json
             assert route.request.headers['x-csrftoken'] == 'test'
+            if body.get('action') == 'history':
+                return route.fulfill(json={'latest':2, 'revisions':[
+                    dict(number=n, author='Observer', timestamp='2026-12-21T19:00:00Z') for n in [2,1]]})
+            if body.get('action') == 'compare':
+                return route.fulfill(json=dict(title='', content='Old item', changes=[['replace',0,1,0,1]]))
             if body.get('action') == 'delete':
                 assert body['confirmed'] and body['id'] == 'note' and body['revision'] == 1
                 board.clear()
@@ -463,10 +469,25 @@ def check():
         expect(page.locator('#turn-note')).to_have_count(0)
         board.append(dict(id='shared', time=turns[-1]['time']+1, session='_tcboard', role='note',
                           revision=1, speaker='A', text='Shared item', href='https://tc.test/entries/x',
+                          teamRevision=2, teamEntry='x', teamTitle='',
                           boardUrl='https://tc.test/entries/x?board=tc', canDelete=False))
         page.goto('https://scroll.test/scroll?session=_tcboard&turn=shared')
         page.click('button.new-note')
         expect(page.locator('#board-editor .CodeMirror')).to_be_visible()
+        page.click('#board-cancel')
+        page.get_by_role('button', name='Edit', exact=True).click()
+        page.click('#be-history')
+        expect(page.locator('.bh-content .del')).to_contain_text('Old item')
+        expect(page.locator('.bh-actions button')).to_be_enabled()
+        page.click('#be-history')
+        page.keyboard.press('Control+End')
+        page.keyboard.insert_text(' draft')
+        page.click('#be-history')
+        expect(page.locator('.bh-content .add')).to_contain_text('Shared item draft')
+        expect(page.locator('.bh-actions button')).to_be_disabled()
+        page.keyboard.press('Escape')
+        page.click('[data-edit=undo]')
+        expect(page.locator('#board-save')).to_be_disabled()
         page.click('#board-cancel')
         page.click('#turn-shared .copy_link')
         assert page.evaluate('navigator.clipboard.readText()') == board[0]['boardUrl']

@@ -2,13 +2,15 @@
 'use strict';
 window.editBoardItem = function ({
   heading, audience, submit, title = '', content = '', revision, draftKey,
-  preview, save, saved, cancel, showTitle = true
+  preview, save, saved, cancel, showTitle = true, versions
 }) {
   const dialog = document.getElementById('board-editor');
   if (dialog.open) return;
   dialog.innerHTML = `
     <div class="be-head"><strong id="board-heading"></strong><span id="be-audience"></span>
+      <button id="be-history" type="button" hidden aria-expanded="false" aria-controls="be-versions">History</button>
       <button id="be-expand" type="button" aria-pressed="false">Full screen</button></div>
+    <section id="be-versions" aria-label="Version history" hidden></section>
     <input id="board-title" placeholder="Title (optional)" aria-label="Title" autocomplete="off">
     <div class="be-tools">
       <div class="be-views" role="group" aria-label="View">
@@ -24,7 +26,10 @@ window.editBoardItem = function ({
         <button data-edit="link" title="Link (⌘/Ctrl K)">Link</button>
         <button data-edit="code" title="Code block">Code</button>
         <button data-edit="table">Table</button>
-        <button data-edit="dedent">Dedent</button>
+        <select id="be-clean" aria-label="Clean up selection" title="Clean up selected lines">
+          <option value="">Clean up</option><option value="dedent">Dedent</option>
+          <option value="strip">Strip leading spaces</option><option value="clean">Clean bullets</option>
+        </select>
         <button data-edit="undo">Undo</button><button data-edit="redo">Redo</button>
         <button id="be-find">Find</button>
       </div>
@@ -48,6 +53,10 @@ window.editBoardItem = function ({
   const report = text => { $('board-error').textContent = text; };
   $('board-heading').textContent = heading;
   $('be-audience').textContent = audience;
+  if (versions) {
+    $('board-heading').textContent += ' · v' + revision;
+    $('be-history').hidden = false;
+  }
   name.hidden = !showTitle;
   name.value = title;
   submitButton.textContent = submit;
@@ -65,7 +74,7 @@ window.editBoardItem = function ({
     key = draft.key;
   }
   $('board-text').value = restored ? draft.content : content;
-  const editor = new TeamCommsEditor($('board-text'), changed, commit, find, report, showTitle ? 40000 : null);
+  const editor = new TeamCommsEditor($('board-text'), changed, () => commit(), find, report, showTitle ? 40000 : null);
   const cm = editor.cm;
   const dirty = () => editor.value !== content || name.value !== title;
   const data = () => ({content:editor.value, title:name.value, key, revision});
@@ -128,12 +137,41 @@ window.editBoardItem = function ({
   }
   for (const b of dialog.querySelectorAll('[data-view]')) b.onclick = () => show(b.dataset.view);
   for (const b of dialog.querySelectorAll('[data-edit]')) b.onclick = () => editor.action(b.dataset.edit);
+  $('be-clean').onchange = event => {
+    const action = event.target.value;
+    event.target.value = '';
+    if (!cm.somethingSelected()) { report('Select the lines to clean up first.'); cm.focus(); return; }
+    report('');
+    editor.action(action);
+  };
   const expand = $('be-expand');
   expand.onclick = () => {
     const full = dialog.classList.toggle('be-full');
     expand.setAttribute('aria-pressed', full);
-    expand.textContent = full ? 'Restore' : 'Full screen';
+    expand.textContent = full ? 'Exit full screen' : 'Full screen';
     cm.refresh();
+  };
+  const panel = $('be-versions');
+  const historyButton = $('be-history');
+  function leaveHistory() {
+    if (busy) return;
+    panel.hidden = true;
+    panel.replaceChildren();
+    dialog.classList.remove('be-history-open');
+    historyButton.setAttribute('aria-expanded', 'false');
+    historyButton.textContent = 'History';
+    if (view === 'preview') output.focus();
+    else { cm.refresh(); cm.focus(); }
+  }
+  historyButton.onclick = () => {
+    if (busy) return;
+    if (!panel.hidden) return leaveHistory();
+    report('');
+    panel.hidden = false;
+    dialog.classList.add('be-history-open');
+    historyButton.setAttribute('aria-expanded', 'true');
+    historyButton.textContent = 'Back to editor';
+    window.boardHistory(panel, versions, data(), dirty(), commit);
   };
   name.oninput = changed;
   const query = $('be-query');
@@ -165,7 +203,7 @@ window.editBoardItem = function ({
     cm.toTextArea();
     dialog.close();
     dialog.replaceChildren();
-    dialog.classList.remove('be-full');
+    dialog.classList.remove('be-full', 'be-history-open');
   }
   function dismiss() {
     if (busy || (dirty() && !confirm('Discard your changes?'))) return;
@@ -174,7 +212,8 @@ window.editBoardItem = function ({
   }
   dialog.oncancel = e => {
     e.preventDefault();
-    if (!$('be-search').hidden) $('be-close-find').click();
+    if (!panel.hidden) leaveHistory();
+    else if (!$('be-search').hidden) $('be-close-find').click();
     else dismiss();
   };
   dialog.onkeydown = e => {
@@ -183,20 +222,24 @@ window.editBoardItem = function ({
       commit();
     }
   };
-  async function commit() {
-    if (busy || submitButton.disabled) return;
+  async function commit(restore = null) {
+    if (busy) return;
+    if (restore === null ? !panel.hidden || submitButton.disabled :
+        panel.hidden || dirty() || !Number.isInteger(restore) || restore < 1 || restore >= revision) return;
     busy = true;
     report('');
     status('Saving…');
     cm.setOption('readOnly', true);
-    name.disabled = $('board-cancel').disabled = true;
+    historyButton.disabled = name.disabled = $('board-cancel').disabled = true;
+    panel.inert = true;
     updateSave();
     let result;
-    try { result = await save(data(), status); }
+    try { result = await save({...data(), restore}, status); }
     catch (error) {
       busy = false;
       cm.setOption('readOnly', false);
-      name.disabled = $('board-cancel').disabled = false;
+      historyButton.disabled = name.disabled = $('board-cancel').disabled = false;
+      panel.inert = false;
       updateSave();
       retain();
       report(error.message);
@@ -206,7 +249,7 @@ window.editBoardItem = function ({
     saved(result);
   }
   $('board-cancel').onclick = dismiss;
-  submitButton.onclick = commit;
+  submitButton.onclick = () => commit();
   dialog.showModal();
   window.addEventListener('beforeunload', warn);
   resize.observe($('be-source'));

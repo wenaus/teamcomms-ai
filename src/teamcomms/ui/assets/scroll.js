@@ -638,7 +638,12 @@
     if (!popup) throw Error('Allow the TeamComms window to open, then try again.');
     popup.opener = null;
     const nonce = crypto.randomUUID();
-    const payload = new URLSearchParams({receipt:nonce, key:draft.key, draft:draft.content, title:draft.title});
+    const payload = new URLSearchParams({receipt:nonce, key:draft.key});
+    if (draft.restore) payload.set('restore', draft.restore);
+    else {
+      payload.set('draft', draft.content);
+      payload.set('title', draft.title);
+    }
     if (editing) {
       payload.set('entry', editing.teamEntry);
       payload.set('revision', editing.teamRevision);
@@ -677,6 +682,15 @@
       audience:shared ? 'Visible to the team' : 'Private',
       submit:shared ? (editing ? 'Review changes…' : 'Review & publish…') : 'Save',
       title, showTitle:shared, revision,
+      versions:shared && editing ? {
+        read:query => saveNote({...query, id:editing.id}),
+        url:number => {
+          const href = new URL(boards.dataset.team);
+          href.pathname += '/' + editing.teamEntry;
+          href.search = '?revision=' + number;
+          return href.href;
+        }
+      } : null,
       content:editing?.titleAdded ? text.slice(title.length + 2) : text,
       draftKey:[boards.dataset.user, id, editing?.id || source?.id || 'new', revision].join(':'),
       preview:async value => (await saveNote({action:'preview', text:value})).html,
