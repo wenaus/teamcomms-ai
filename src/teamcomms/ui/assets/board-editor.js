@@ -24,7 +24,10 @@ window.editBoardItem = function ({
         <button data-edit="link" title="Link (⌘/Ctrl K)">Link</button>
         <button data-edit="code" title="Code block">Code</button>
         <button data-edit="table">Table</button>
-        <button data-edit="dedent">Dedent</button>
+        <select id="be-clean" aria-label="Clean up selection" title="Clean up selected lines">
+          <option value="">Clean up</option><option value="dedent">Dedent</option>
+          <option value="strip">Strip leading spaces</option><option value="clean">Clean bullets</option>
+        </select>
         <button data-edit="undo">Undo</button><button data-edit="redo">Redo</button>
         <button id="be-find">Find</button>
       </div>
@@ -128,6 +131,13 @@ window.editBoardItem = function ({
   }
   for (const b of dialog.querySelectorAll('[data-view]')) b.onclick = () => show(b.dataset.view);
   for (const b of dialog.querySelectorAll('[data-edit]')) b.onclick = () => editor.action(b.dataset.edit);
+  $('be-clean').onchange = event => {
+    const action = event.target.value;
+    event.target.value = '';
+    if (!cm.somethingSelected()) { report('Select the lines to clean up first.'); cm.focus(); return; }
+    report('');
+    editor.action(action);
+  };
   const expand = $('be-expand');
   expand.onclick = () => {
     const full = dialog.classList.toggle('be-full');

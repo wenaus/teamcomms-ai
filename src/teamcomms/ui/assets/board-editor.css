@@ -26,6 +26,7 @@
 #board-editor .be-tools {gap:10px 18px}
 #board-editor .be-tools .be-format {gap:2px}
 #board-editor .be-format button {background:transparent;border-color:transparent;padding:4px 8px}
+#board-editor #be-clean {width:11ch;flex:none;font:inherit;padding:4px 0;color:inherit;background:#282f39;border:0;border-radius:4px}
 #board-editor #be-search {padding-top:0}
 #be-panes {flex:1;display:grid;min-height:170px;background:#161a1f;border-block:1px solid var(--be-line);grid-template: minmax(0,1fr) / minmax(0,1fr)}
 #be-panes.split {grid-template-columns:repeat(2,minmax(0,1fr))}

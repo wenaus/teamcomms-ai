@@ -140,6 +140,10 @@ In personal Scroll, **Review & publish** opens the rendered item under
 the signed-in team account. **Publish to team** confirms publication.
 **Back to editing** returns to the draft. For an existing item,
 **Save changes** checks the revision visible when editing began.
+For **Review restore**, the team site fetches the selected board revision
+directly from Entries. It shows the source and destination version numbers
+and asks for confirmation before restoring all fields as a new version.
+A newer edit blocks the restore.
 The team site receives the title and text in a URL fragment. Copies carry
 a random reference so Scroll can link back to the private source after
 synchronization. The original turn IDs stay on the personal site.

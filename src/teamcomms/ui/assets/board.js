@@ -47,10 +47,13 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
     const receipt = incoming.get('receipt');
     const key = incoming.get('key');
     const entry = incoming.get('entry');
-    const title = incoming.get('title') || '';
-    const content = incoming.get('draft') || '';
+    const restore = incoming.has('restore') ? Number(incoming.get('restore')) : null;
+    let title = incoming.get('title') || '';
+    let content = incoming.get('draft') || '';
     if (!write) throw Error('Your team account cannot publish board items.');
-    if (!uuid.test(receipt) || !uuid.test(key) || !content.trim() || (entry && !uuid.test(entry))) {
+    const valid = restore === null ? content.trim() && (!entry || uuid.test(entry)) :
+      uuid.test(entry) && Number.isSafeInteger(restore) && restore > 0;
+    if (!uuid.test(receipt) || !uuid.test(key) || !valid) {
       $('board-message').textContent = 'No draft received.';
       $('board-message').append(' ', link('Return to Scroll', 'https://etaverse.com/tjai/scroll/?session=_tcboard'));
       return;
@@ -69,13 +72,26 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
       item = await api('/api/entries/read?' + new URLSearchParams({entry_id:entry,max_content_length:40000}));
       if (!item.state.tags.includes('scroll-board') || item.state.status !== 'active')
         throw Error('This item is no longer on the board.');
-      const original = link('Editing revision ' + item.revision + ' · ' + (item.state.title || 'Untitled item'), url(entry));
+      const original = link('Current revision ' + item.revision + ' · ' + (item.state.title || 'Untitled item'), url(entry));
       original.target = '_blank';
       original.rel = 'noopener noreferrer';
       $('board-message').append(original);
       if (item.revision !== Number(incoming.get('revision'))) {
         actions.append(link('Read latest revision', url(entry)));
         throw Error('This item changed. Your draft is still in Scroll.');
+      }
+      if (restore !== null) {
+        if (restore >= item.revision) throw Error('Select an earlier revision.');
+        const {state} = await api('/api/entries/read?' + new URLSearchParams({
+          entry_id:entry, revision:restore, max_content_length:40000
+        }));
+        if (!state.tags.includes('scroll-board') || state.status !== 'active')
+          throw Error('This revision was not on the board.');
+        title = state.title;
+        content = state.content.replace(legacyRef, '');
+        $('board-message').append(node('p',
+          'Restore all fields from v' + restore + ' as v' + (item.revision + 1) +
+          ', including tags, metadata and references. All later versions stay in history.'));
       }
     }
     const article = $('board-item');
@@ -84,13 +100,16 @@ async function teamBoard({api, prefix, identity, showError, render, itemId}) {
     body.className = 'rendered';
     article.append(body);
     render(body, await preview(content));
-    const confirm = node('button', entry ? 'Save changes' : 'Publish to team');
+    const confirm = node('button', restore ? 'Restore v' + restore + ' as v' + (item.revision + 1) :
+      entry ? 'Save changes' : 'Publish to team');
     confirm.className = 'primary';
     actions.append(confirm, node('span', 'as ' + identity.name + ' · ' + identity.team_name));
     confirm.onclick = async () => {
       confirm.disabled = back.disabled = true;
       try {
-        const result = await publish({title, content, key}, item, incoming.get('ref'));
+        const result = restore ? await api('/api/entries/restore', {
+          entry_id:entry, expected_revision:item.revision, revision:restore
+        }) : await publish({title, content, key}, item, incoming.get('ref'));
         finish(result.entry_id);
       } catch (error) {
         showError(error.message);
