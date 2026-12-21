@@ -220,13 +220,27 @@
     saveStop(address(focus, query, selected, true));
     sessions();
   }
-  function sessionButton(text, id) {
+  function sessionButton(text, id, href = '') {
     // Keep the click target in place across the first click's feed refresh.
     let b = sessionButtons.get(id);
     if (!b) {
-      b = node('button');
+      b = node(href ? 'a' : 'button');
+      if (href) {
+        b.href = href;
+        b.className = 'board-selector';
+        b.onkeydown = e => {
+          if (e.key === ' ') {
+            e.preventDefault();
+            if (!e.repeat) b.dispatchEvent(new MouseEvent('click', {cancelable:true, shiftKey:e.shiftKey}));
+          }
+        };
+      }
       sessionButtons.set(id, b);
       b.onclick = e => {
+        if (href) {
+          if (e.metaKey || e.ctrlKey || e.altKey || e.button !== 0) return;
+          e.preventDefault();
+        }
         if (e.detail > 1) return;
         if (id === null) {
           if (selected.size) navigate(address('', query, []));
@@ -237,10 +251,10 @@
         }
         if (e.shiftKey) pin(id);
       };
-      b.ondblclick = () => pin(id);
+      b.ondblclick = e => { if (!href || !(e.metaKey || e.ctrlKey || e.altKey)) pin(id); };
     }
     b.textContent = text;
-    b.setAttribute('aria-pressed', id === null ? !selected.size : selected.has(id));
+    b.setAttribute(href ? 'aria-current' : 'aria-pressed', id === null ? !selected.size : selected.has(id));
     b.classList.toggle('pinned', pinned.has(id));
     b.classList.toggle('unread', !!names.get(id)?.unread);
     return b;
@@ -446,7 +460,7 @@
     $('board-label').hidden = list.hidden = !options.length;
     const active = [];
     for (const [index, [id, s]] of options.entries()) {
-      const button = sessionButton(s.name, id);
+      const button = sessionButton(s.name, id, boardPath(id));
       if (s.latest) button.append(' ', ageLabel(s.latest, 'time'));
       if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
       if (selected.has(id)) active.push(id);

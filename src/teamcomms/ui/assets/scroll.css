@@ -26,11 +26,11 @@ header { padding: 8px 12px 5px; border-bottom: 1px solid #fff; background: #2023
 #collapse[aria-expanded=true] { color: #bcddff; border-color: #699aca; background: #253c51 }
 #search-window svg { display: none; width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.6; fill: none }
 h1 { font-size: 15px; margin: 0 4px 0 1px }
-button, input, #links a { font: inherit; background: #292d32; border: 1px solid #454c55; color: inherit;
+button, input, .board-selector, #links a { font: inherit; background: #292d32; border: 1px solid #454c55; color: inherit;
   border-radius: 4px; padding: 3px 8px; min-height: 26px }
 button, summary { cursor: pointer }
-button:hover, #links a:hover { border-color: var(--link); background: #343c46 }
-button[aria-pressed=true] { color: #bcddff; border-color: #699aca; background: #253c51 }
+button:hover, .board-selector:hover, #links a:hover { border-color: var(--link); background: #343c46 }
+button[aria-pressed=true], .board-selector[aria-current=true] { color: #bcddff; border-color: #699aca; background: #253c51 }
 button:disabled { opacity: .5; cursor: default }
 #distilled:before { content: '✓ '; visibility: hidden }
 #distilled[aria-pressed=true]:before { visibility: visible }
@@ -238,8 +238,8 @@ mark { color: #ffdb92; background: #55412d }
 #board-result { position: fixed; left: 50%; transform: translate(-50%, -50%); z-index: 110;
   padding: 4px 12px; border-radius: 5px; box-shadow: 0 3px 10px #0008; font-size: 12px }
 #board-result button { font-size: 12px; margin-left: 8px }
-#bands button.unread { border-color: #dab95d; color: #ffdb92 }
-#bands button.unread::after { content: ' ●'; font-size: 10px }
+#bands :is(button, .board-selector).unread { border-color: #dab95d; color: #ffdb92 }
+#bands :is(button, .board-selector).unread::after { content: ' ●'; font-size: 10px }
 article.unread { border-left-color: #dab95d; background-color: #302c22 }
 .meta .board-link { color: var(--mint); font-weight: 400 }
 #tag-line { display: flex; gap: 8px; align-items: center; font-size: 12px;
