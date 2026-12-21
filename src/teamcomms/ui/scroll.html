@@ -85,13 +85,22 @@ __NAV__
     <div id="time-presets"></div>
     <label>Start <input type="datetime-local" id="time-from" required></label>
     <div id="time-range" role="group" aria-label="Dialog interval">
-      <div class="time-rail"></div>
-      <input type="range" id="time-start-slider" step="60" aria-label="Start time">
-      <input type="range" id="time-end-slider" step="60" aria-label="End time">
+      <div id="time-track">
+        <div id="time-selection">
+          <span data-edge="start"></span>
+          <output id="time-duration" for="time-from time-to"></output>
+          <span data-edge="end"></span>
+        </div>
+      </div>
+      <div class="time-scale-ends" aria-hidden="true"><span></span><span></span></div>
     </div>
-    <label>End <input type="datetime-local" id="time-to" required></label>
+    <div class="time-end">
+      <label for="time-to">End</label>
+      <button type="button" id="time-now" title="Set a specific end time">Live</button>
+      <input type="datetime-local" id="time-to" required>
+    </div>
     <div class="time-actions">
-      <button type="button" id="time-live">Live</button>
+      <button type="button" id="time-live">Reset to Live</button>
       <button type="button" id="time-close">Cancel</button>
       <button type="submit">Show interval</button>
     </div>

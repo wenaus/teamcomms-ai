@@ -43,13 +43,14 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
     if (feed || hours !== 24) p.set('hours', hours);
     if (startAt) p.set('start', startAt);
     if (until) p.set('until', until);
+    else if (startAt && feed) p.set('until', nowEnd());
     if (interval && save) p.set('interval', interval);
   }
   function plot({band, data, items, current, all, toggle, add, redraw}) {
     const {start, end, lanes} = data.timeline;
     const width = end - start;
     const now = Math.ceil(Date.now()/60000)*60;
-    const move = stamp => go({start:Math.min(now, stamp)-width, until:Math.min(now, stamp)});
+    const move = stamp => go({start:Math.min(now, stamp)-width, until:stamp >= now ? 0 : stamp});
     const bar = node('div', undefined, 'time-controls');
     const fold = button((collapsed ? '▸' : '▾') + ' Topics', () => { collapsed = !collapsed; redraw(); },
       collapsed ? 'Show timeline' : 'Collapse timeline');
@@ -147,63 +148,145 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
   const el = id => document.getElementById(id);
   const dialog = el('time-picker');
   const from = el('time-from'), to = el('time-to');
-  const left = el('time-start-slider'), right = el('time-end-slider');
+  const rail = el('time-track'), bar = el('time-selection'), duration = el('time-duration');
+  const scale = el('time-range').querySelector('.time-scale-ends');
   const local = t => {
     const d = new Date(t * 1000);
     return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0, 16);
   };
   const seconds = input => new Date(input.value).getTime()/1000;
   const nowEnd = () => (Math.floor(Date.now()/60000)+1)*60;
-  function paintRange() {
-    const min = Number(left.min), max = Number(left.max);
-    const pct = value => 100 * value / Math.max(60, max - min) + '%';
-    const rail = el('time-range');
-    rail.style.setProperty('--low', pct(left.valueAsNumber - min));
-    rail.style.setProperty('--high', pct(max - right.valueAsNumber));
-    left.setAttribute('aria-valuetext', from.value.replace('T', ' '));
-    right.setAttribute('aria-valuetext', to.value.replace('T', ' '));
+  const snap = t => Math.round(t / 60) * 60;
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  // One selection [a,b) on a separate, variable time scale. The fields
+  // display the first and last included minutes, as does the dialog feed.
+  let a, b, origin, span, live, drag, zoom;
+  const stamp = t => span >= 31536000 ? local(t).slice(0, 10)
+    : (span >= 86400 ? day(t) + ' ' : '') + minute(t);
+  function paint() {
+    const width = rail.clientWidth;
+    const start = (a - origin) / span * width, end = (b - origin) / span * width;
+    const size = Math.max(5, end - start);
+    bar.style.left = clamp(drag?.edge === 'start' ? end-size : start, 0, width-size) + 'px';
+    bar.style.width = size + 'px';
+    const minutes = (b-a)/60;
+    const parts = [Math.floor(minutes/1440) + 'd', Math.floor(minutes/60)%24 + 'h', minutes%60 + 'm'];
+    duration.textContent = parts.filter(p => parseInt(p)).join(' ');
+    duration.hidden = size < duration.textContent.length * 8 + 40;
+    scale.firstChild.textContent = stamp(snap(origin));
+    scale.lastChild.textContent = snap(origin + span) >= live ? 'Live' : stamp(snap(origin + span)-60);
   }
-  function values(low, high) {
-    left.value = low;
-    right.value = high;
-    from.value = local(low);
-    to.value = local(high);
-    paintRange();
+  function fit() {
+    // Show equal room around past selections where possible. Live is the
+    // right limit of the scale, so all spare room is then on the left.
+    span = Math.min(live-60, 2*(b-a));
+    origin = clamp((a+b-span)/2, 60, live-span);
+    paint();
+  }
+  const liveButton = el('time-now');
+  function showEnd(isLive) {
+    to.hidden = isLive;
+    liveButton.hidden = !isLive;
+  }
+  liveButton.onclick = () => {
+    showEnd(false);
+    to.focus();
+  };
+  to.onblur = () => showEnd(seconds(to)+60 === live);
+  function writeFields() {
+    from.value = local(a);
+    to.value = local(b-60);
+    showEnd(b === live);
     to.setCustomValidity('');
   }
   function showPicker() {
-    const end = until || nowEnd();
-    const low = startAt || end - hours*3600;
-    for (const slider of [left, right]) {
-      slider.min = Math.min(low, end - 3600);
-      slider.max = end - 60;
-    }
-    from.max = to.max = local(nowEnd()-60);
-    values(active ? Math.floor(active.start/60)*60 : low, active ? Math.floor(active.end/60)*60 : end-60);
+    live = nowEnd();
+    b = active ? Math.floor(active.end/60)*60+60 : until || live;
+    a = active ? Math.floor(active.start/60)*60 : startAt || b-hours*3600;
+    from.min = to.min = local(60);
+    from.max = to.max = local(live-60);
+    writeFields();
     dialog.showModal();
+    fit();
   }
-  left.oninput = () => values(Math.min(left.valueAsNumber, right.valueAsNumber), right.valueAsNumber);
-  right.oninput = () => values(left.valueAsNumber, Math.max(left.valueAsNumber, right.valueAsNumber));
   from.oninput = to.oninput = () => {
     to.setCustomValidity('');
-    const a = seconds(from), b = seconds(to);
-    if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return;
-    for (const slider of [left, right]) {
-      slider.min = Math.min(Number(slider.min), a, b);
-      slider.max = Math.max(Number(slider.max), a, b);
-    }
-    left.value = a;
-    right.value = b;
-    paintRange();
+    const low = seconds(from), high = seconds(to)+60;
+    if (!(low >= 60 && low < high && high <= live)) return;
+    a = low;
+    b = high;
+    fit();
   };
+
+  // Keep the opposite time fixed. Beyond the outer tenth, holding the
+  // edge keeps expanding the clock even when the pointer runs out of room.
+  function resizeBar() {
+    const {edge, position, low, high} = drag;
+    const time = snap(origin + position * span);
+    if (edge === 'start') a = clamp(time, 60, b-60);
+    else if (edge === 'end') b = clamp(time, a+60, live);
+    else {
+      a = clamp(time, 60, live-(high-low));
+      b = a + high-low;
+    }
+    writeFields();
+    paint();
+  }
+  function expand(t) {
+    zoom = 0;
+    if (!drag) return;
+    const {edge, position, anchor} = drag;
+    const left = edge === 'start';
+    const pressure = clamp(1 - 10*(left ? position : 1-position), 0, 1);
+    if (!pressure || (left ? a <= 60 : b >= live)) return;
+    const dt = clamp(t-drag.tick, 0, 64);
+    drag.tick = t;
+    span = Math.min(live-60, span * Math.pow(2, dt*pressure/750));
+    origin = clamp((left ? b : a) - anchor*span, 60, live-span);
+    resizeBar();
+    if (span < live-60 && (left || origin+span < live)) zoom = requestAnimationFrame(expand);
+  }
+  bar.onpointerdown = e => {
+    if (drag || e.button !== 0 || !e.isPrimary) return;
+    e.preventDefault();
+    const edge = e.target.dataset.edge;
+    const rect = rail.getBoundingClientRect();
+    const position = ((edge === 'end' ? b : a)-origin)/span;
+    drag = {id:e.pointerId, edge, low:a, high:b, x:e.clientX, width:rect.width,
+      position, initial:position, anchor:((edge === 'start' ? b : a)-origin)/span};
+    bar.setPointerCapture(e.pointerId);
+  };
+  bar.onpointermove = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.position = clamp(drag.initial + (e.clientX-drag.x)/drag.width, 0, 1);
+    resizeBar();
+    if (drag.edge && !zoom) {
+      drag.tick = performance.now();
+      zoom = requestAnimationFrame(expand);
+    }
+  };
+  function finish(e) {
+    if (!drag || (e.pointerId != null && e.pointerId !== drag.id)) return;
+    cancelAnimationFrame(zoom);
+    zoom = 0;
+    if (e.type === 'pointercancel') {
+      a = drag.low;
+      b = drag.high;
+      writeFields();
+    }
+    drag = null;
+    if (dialog.open) fit();
+  }
+  bar.onlostpointercapture = bar.onpointerup = bar.onpointercancel = dialog.onclose = finish;
+  new ResizeObserver(() => { if (dialog.open && !drag) paint(); }).observe(rail);
   function choose(start, end) {
     dialog.close();
-    go({start, until:end});
+    go({start, until:end === live ? 0 : end});
   }
   for (const n of ranges) {
     const preset = node('button', n < 24 ? n + 'h' : n/24 + 'd');
     preset.type = 'button';
-    preset.onclick = () => choose(nowEnd()-n*3600, nowEnd());
+    preset.onclick = () => choose(nowEnd()-n*3600, 0);
     el('time-presets').append(preset);
   }
   el('time-form').onsubmit = e => {
@@ -219,10 +302,11 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime}) {
   el('time-live').onclick = () => choose(0, 0);
   function label(defaultText) {
     if (active) return period(active);
-    if (startAt && until) return period({start:startAt, end:until-60});
+    if (startAt) return until ? period({start:startAt, end:until-60})
+      : day(startAt) + ' ' + minute(startAt) + ' – Live';
     return defaultText + ' · ' + hours + 'h';
   }
   return {plot, track, color, boundary, mark, restore, parameters, title, showPicker, label,
-    fixed:() => Boolean(startAt || interval || until),
+    fixed:() => Boolean(interval || until),
     select(span) { active = span; }};
 };
