@@ -377,13 +377,14 @@ body:has(#sources.artifact-details:not([hidden])) main { min-height: min(22dvh, 
 header:has(#topic-row:not([hidden]) .topic-lanes) { max-height: 75dvh }
 #topic-row .topic-lanes { display: block; max-height: none; overflow: visible }
 .artifact-lane { height: 18px; color: var(--mint); font-size: 11px }
-.lane-tools { display: flex; align-items: center; gap: 2px; white-space: nowrap }
-.lane-tools button { min-height: 16px; padding: 0 2px; border: none; background: none; font-size: 11px }
+.lane-tools { display: flex; align-items: center; gap: 1px; white-space: nowrap }
+.lane-tools button { min-height: 16px; padding: 0 1px; border: none; background: none; font-size: 11px }
 .lane-tools > :last-child { margin-left: auto; text-align: right; padding-right: 0 }
 .lane-tools > button:last-child:hover, #links-label button:hover { text-decoration: underline }
 .lane-tools .topic-sort { color: var(--muted); font-weight: 600 }
 .lane-tools .topic-add { color: var(--link); margin-left: 2px }
-.lane-tools .topic-add:hover { color: white; background: #343c46 }
+.lane-tools .topic-fold { color: var(--link) }
+.lane-tools .topic-add:hover, .lane-tools .topic-fold:enabled:hover { color: white; background: #343c46 }
 .lane-tools svg { width: 15px; height: 15px; display: block }
 .lane-tools .topic-sort:is([aria-pressed=true],:hover) { color: var(--mint); background: #31443f }
 .lane-name .topic-delete { color: #f48383; min-height: 15px; width: 16px; line-height: 15px;

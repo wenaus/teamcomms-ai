@@ -157,6 +157,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     } else {
       label.removeAttribute('title');
       if (!label.contains(toggle)) label.replaceChildren(toggle, search, matches);
+      toggle.textContent = detailed ? 'Artifacts' : 'Artifacts · ' + list.childElementCount;
       if (detailed) filterNames();
     }
     updateLabels();

@@ -127,10 +127,10 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
     sort = order;
     try { localStorage.setItem('scroll.topicSort', sort); } catch {}
   }
-  function artifactRow(tracks, refs, start, width, redraw, add) {
+  function artifactRow(tracks, refs, start, width, redraw, add, groups) {
     const row = node('div', undefined, 'time-lane artifact-lane');
     const line = node('div', undefined, 'time-line');
-    const title = 'Artifacts · ' + refs.length;
+    const title = 'Artifacts';
     const tools = node('div', undefined, 'lane-tools');
     for (const [order, label] of [['recent', 'Most recent topics first'], ['alpha', 'Sort topics alphabetically'], ['manual', 'Manual topic order']]) {
       const control = button('A↓Z', () => {
@@ -158,6 +158,21 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
       '<path d="M2 5Q2 4 3 4H9L12 7H21Q22 7 22 8V19Q22 20 21 20H3Q2 20 2 19Z"/>' +
       '<path d="M12 10.5V16.5M9 13.5H15"/></svg>';
     tools.append(add);
+    for (const show of [true, false]) {
+      const label = show ? 'Expand all topics' : 'Collapse all topics';
+      const control = button('', () => {
+        if (show) groups.forEach(id => expanded.add(id));
+        else expanded.clear();
+        redraw();
+      }, label);
+      control.className = 'topic-fold';
+      control.setAttribute('aria-label', label);
+      control.disabled = !groups.some(id => expanded.has(id) !== show);
+      const path = show ? 'M6 9l6-6 6 6M6 15l6 6 6-6' : 'M6 3l6 6 6-6M6 21l6-6 6 6';
+      control.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" ' +
+        'stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="' + path + '"/></svg>';
+      tools.append(control);
+    }
     tools.append((refs.length && artifactLabel?.(title)) || node('span', title));
     row.append(tools, line);
     tracks.append(row);
@@ -252,7 +267,6 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
     band.append(labels, tracks);
     const saved = data.order || {};
     sort ||= Object.keys(saved).length ? 'manual' : 'recent';
-    artifactRow(tracks, artifacts, start, width, redraw, add);
     const byName = new Intl.Collator(undefined, {sensitivity:'base', numeric:true});
     const latest = t => all ? t.latest : lanes[t.id]?.at(-1)?.end || t.latest;
     const rank = t => {
@@ -269,6 +283,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
       if (!children.has(t.parent)) children.set(t.parent, []);
       children.get(t.parent).push(t);
     }
+    artifactRow(tracks, artifacts, start, width, redraw, add, [...children.keys()]);
     const ordered = [];
     for (const t of sorted) {
       if (children.has(t.parent)) continue;
