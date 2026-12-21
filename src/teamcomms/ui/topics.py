@@ -220,8 +220,25 @@ _URL = re.compile(r"(?:\[([^\]\n]{1,180})\]\()?((?:https?://)[^\s<>\x22\x60\]]+)
 def artifacts(text, titles):
     """Keep references only. Never dereference a destination."""
     found = {}
-    for label, raw in _URL.findall(text):
+    for match in _URL.finditer(text):
+        label, raw = match.groups()
         url = raw.rstrip(".,;:!?")
+        if label:
+            # A Markdown destination ends before the first unmatched
+            # closing parenthesis, even inside emphasis or a table.
+            depth = 0
+            for pos, char in enumerate(raw):
+                if char == "(":
+                    depth += 1
+                elif char == ")":
+                    if not depth:
+                        url = raw[:pos]
+                        break
+                    depth -= 1
+        else:
+            emphasis = re.search(r"(\*{1,3}|_{1,3}|~~)$", text[max(0, match.start()-3):match.start()])
+            if emphasis:
+                url = url.removesuffix(emphasis[0])
         while url.endswith(")") and url.count(")") > url.count("("):
             url = url[:-1]
         try:
