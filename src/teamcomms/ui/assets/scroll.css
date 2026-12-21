@@ -76,12 +76,23 @@ main { flex: 1; overflow: auto; overflow-anchor: none; overscroll-behavior: cont
   display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 8px;
   align-items: start; flex: none; padding: 7px 12px max(7px, env(safe-area-inset-bottom));
   background: #202328; border-top: 1px solid #606974 }
-#composer select, #prompt-text, #prompt-send { font: inherit; color: inherit; background: #181a1d;
+#prompt-session, #prompt-text, #prompt-send { font: inherit; color: inherit; background: #181a1d;
   padding: 5px 8px; border: 1px solid #505964; border-radius: 4px; min-height: 31px }
 body:has(#composer:not([hidden]))::after { content: ""; flex: 0 0 var(--composer-height, 46px) }
-#composer select { max-width: min(26vw, 27ch); text-overflow: ellipsis }
+#prompt-picker { position: relative; width: min(26vw, 27ch) }
+#prompt-session { width: 100%; text-align: left; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; padding-right: 24px }
+#prompt-session::after { position: absolute; right: 8px; content: '▴'; color: var(--link) }
+#prompt-options { position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1;
+  min-width: 100%; width: max-content; max-width: calc(100vw - 25px); overflow: auto;
+  overscroll-behavior: contain; padding: 3px; border-radius: 5px; border: 1px solid #535a62;
+  background: #202328; box-shadow: 0 5px 18px #0009 }
+#prompt-options button { display: block; width: 100%; text-align: left; background: transparent;
+  border: none; padding: 5px 9px; overflow-wrap: anywhere }
+#prompt-options button[aria-checked=true] { background: #253c51; color: #bcddff }
+#prompt-options button:hover, #prompt-options button:focus-visible { background: #35434e }
 #prompt-text { width: 100%; resize: none; max-height: 66dvh; overflow-y: auto; line-height: 1.5 }
-#prompt-text:focus, #composer select:focus { outline: 1px solid var(--link) }
+#prompt-text:focus, #prompt-session:focus-visible { outline: 1px solid var(--link) }
 #prompt-send { background: #253c51; color: #bcddff; border-color: #699aca; padding-inline: 14px }
 #prompt-send:enabled:hover { background: #33516e }
 #prompt-status { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere }
@@ -89,7 +100,7 @@ body:has(#composer:not([hidden]))::after { content: ""; flex: 0 0 var(--composer
 @media (max-width: 600px) {
   #composer { padding-inline: 7px; grid-template-columns: minmax(0,1fr) auto }
   #prompt-text { grid-column: 1 / -1; grid-row: 1; font-size: 16px; max-height: 54dvh }
-  #composer select { max-width: 100% }
+  #prompt-picker { width: 100% }
 }
 article { padding: 7px 12px 8px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; cursor: pointer }
 article:hover { background: #22262b }

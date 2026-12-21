@@ -7,7 +7,20 @@ window.scrollComposer = function ({refresh, resize}) {
   const picker = $('prompt-session'), field = $('prompt-text'), send = $('prompt-send');
   const status = $('prompt-status');
   const key = 'scroll-draft:' + location.pathname + ':' + config.dataset.user;
-  let target = '', label = '', manual = false, scope, choices = [], signature;
+  const menu = $('prompt-options'), wrapper = $('prompt-picker');
+  const recentKey = 'scroll-recent:' + location.pathname + ':' + config.dataset.user;
+  let target = '', label = '', manual = false, scope, choices = [], items = [];
+  let recent = [], activity = {};
+  try {
+    const ids = JSON.parse(localStorage.getItem(recentKey));
+    if (Array.isArray(ids)) recent = ids;
+  } catch { /* Use this page's choices when storage is unavailable. */ }
+
+  function remember(id) {
+    if (!id || recent[0] === id) return;
+    recent = [id, ...recent.filter(other => other !== id)].slice(0, 40);
+    try { localStorage.setItem(recentKey, JSON.stringify(recent)); } catch {}
+  }
   let request = '', pending = false, last = null;
   try {
     const draft = JSON.parse(sessionStorage.getItem(key));
@@ -66,33 +79,90 @@ window.scrollComposer = function ({refresh, resize}) {
       const matches = choices.filter(s => scope && (s.name === scope || s.native_id === scope));
       target = matches.length === 1 ? matches[0].id : '';
     }
-    const items = choices.map(s => {
+    items = choices.map(s => {
       const duplicate = choices.some(t => t.id !== s.id && t.name === s.name && t.host === s.host);
       return [s.id, [s.name, s.host, s.model || s.client, duplicate && s.native_id.slice(0,8),
                      ['codex_queue','pull'].includes(s.delivery) && 'queued'].filter(Boolean).join(' · ')];
     });
     const selected = items.find(([id]) => id === target);
-    if (selected) label = selected[1];
-    else if (target) items.unshift([target, label + ' · offline']);
+    if (selected) {
+      label = selected[1];
+      remember(target);
+    } else if (target) items.push([target, label + ' · offline']);
     else label = '';
-    const next = JSON.stringify(items);
-    if (next !== signature) {
-      picker.replaceChildren(new Option('Choose session', ''));
-      for (const [id, title] of items) picker.add(new Option(title, id));
-      signature = next;
-    }
-    picker.value = target;
+    const title = target ? label + (selected ? '' : ' · offline') : 'Choose session';
+    if (picker.textContent !== title) picker.textContent = title;
     controls();
   }
-  picker.onchange = () => {
-    manual = true;
-    target = picker.value;
-    request = '';
-    populate();
-    save();
-    if (!last) report('');
-    field.focus();
+  function closeMenu() {
+    menu.hidden = true;
+    picker.setAttribute('aria-expanded', 'false');
+  }
+  function sizeMenu() {
+    if (menu.hidden) return;
+    menu.style.maxHeight = Math.max(0, picker.getBoundingClientRect().top - 12) + 'px';
+  }
+  function openMenu() {
+    // Keep the order still under the pointer until the next open. Recent
+    // selections outrank dialog activity, which seeds the first visit.
+    const score = id => {
+      if (id === target) return Infinity;
+      const rank = recent.indexOf(id);
+      if (rank >= 0) return Number.MAX_SAFE_INTEGER - rank;
+      const session = choices.find(s => s.id === id);
+      return activity[session?.name]?.latest || activity[session?.native_id]?.latest || 0;
+    };
+    menu.replaceChildren();
+    for (const [id, title] of [...items].sort(([a], [b]) => score(a) - score(b))) {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.setAttribute('role', 'menuitemradio');
+      option.setAttribute('aria-checked', String(id === target));
+      option.tabIndex = -1;
+      option.textContent = title;
+      option.disabled = !choices.some(s => s.id === id);
+      option.onclick = () => {
+        closeMenu();
+        if (!choices.some(s => s.id === id)) return;
+        if (id !== target) request = '';
+        manual = true;
+        target = id;
+        populate();
+        save();
+        if (!last) report('');
+        field.focus();
+      };
+      menu.append(option);
+    }
+    if (!items.length) menu.textContent = 'No live sessions';
+    menu.hidden = false;
+    picker.setAttribute('aria-expanded', 'true');
+    sizeMenu();
+    menu.scrollTop = menu.scrollHeight;
+    [...menu.children].reverse().find(el => !el.disabled)?.focus({preventScroll:true});
+  }
+  picker.onclick = () => menu.hidden ? openMenu() : closeMenu();
+  wrapper.onkeydown = e => {
+    if (e.key === 'Escape' && !menu.hidden) {
+      e.preventDefault();
+      closeMenu();
+      picker.focus();
+    } else if (['ArrowUp','ArrowDown','Home','End'].includes(e.key)) {
+      e.preventDefault();
+      if (menu.hidden) openMenu();
+      const options = [...menu.children].filter(el => !el.disabled);
+      const i = options.indexOf(document.activeElement);
+      const index = e.key === 'Home' ? 0 : e.key === 'End' ? options.length - 1 :
+        i + (e.key === 'ArrowUp' ? -1 : 1);
+      options[index]?.focus();
+    }
   };
+  for (const event of ['pointerdown','focusin']) {
+    document.addEventListener(event, e => {
+      if (!menu.hidden && !wrapper.contains(e.target)) closeMenu();
+    });
+  }
+  window.addEventListener('resize', sizeMenu);
   // Leave plain Return and composition to the textarea.
   field.onkeydown = e => {
     if (e.key !== 'Enter' || !e.shiftKey || e.altKey || e.ctrlKey || e.metaKey ||
@@ -110,6 +180,7 @@ window.scrollComposer = function ({refresh, resize}) {
   let width;
   new ResizeObserver(() => {
     document.body.style.setProperty('--composer-height', $('composer').offsetHeight + 'px');
+    sizeMenu();
     resize();
   }).observe($('composer'));
   new ResizeObserver(() => {
@@ -156,7 +227,8 @@ window.scrollComposer = function ({refresh, resize}) {
       scope = next;
       populate();
     },
-    update(targets, result) {
+    update(targets, result, sessions) {
+      activity = sessions || {};
       choices = targets || [];
       populate();
       receipt(result);

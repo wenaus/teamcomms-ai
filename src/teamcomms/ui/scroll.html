@@ -116,7 +116,11 @@ __NAV__
   <button id="newer" class="page" hidden>Later turns</button>
 </main>
 <footer id="composer" hidden>
-  <select id="prompt-session" aria-label="Send prompt to session"></select>
+  <div id="prompt-picker">
+    <button type="button" id="prompt-session" aria-haspopup="menu" aria-expanded="false"
+            aria-controls="prompt-options">Choose session</button>
+    <div id="prompt-options" role="menu" aria-label="Send prompt to session" hidden></div>
+  </div>
   <textarea id="prompt-text" rows="1" aria-label="Prompt" placeholder="Write a prompt…" autocomplete="off"></textarea>
   <button type="button" id="prompt-send" aria-keyshortcuts="Shift+Enter" disabled>Send</button>
   <div id="prompt-status" role="status" hidden></div>

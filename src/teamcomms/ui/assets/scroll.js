@@ -1077,7 +1077,7 @@
       // The reader can move in either direction while a refresh is in flight.
       if (poll) syncFollow();
       $('error').hidden = true;
-      composer?.update(data.promptTargets, data.promptReceipt);
+      composer?.update(data.promptTargets, data.promptReceipt, data.sessions);
       topicUI?.update(data.topics, subject);
       // A background check for newer dialog intentionally omits the search.
       if (!(watching && query)) {
