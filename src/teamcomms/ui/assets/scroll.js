@@ -39,6 +39,7 @@
   let rows = [], selected = new Set(), names = new Map(), unfolded = new Set();
   let pinned = new Set();
   const composer = window.scrollComposer?.({
+    noticeChanged: () => showTagRow(),
     refresh: () => load('poll'),
     resize: () => { if (follow && !after) main.scrollTop = main.scrollHeight; },
   });
@@ -118,12 +119,18 @@
   tagRow.id = 'tag-row';
   tagRow.hidden = true;
   const tagButtons = node('div');
-  tagRow.append(node('span', 'Tags'), tagButtons);
+  const tagLabel = node('span', 'Tags');
+  tagRow.append(tagLabel, tagButtons);
+  if (composer?.notice) tagRow.append(composer.notice);
+  function showTagRow() {
+    tagLabel.hidden = tagButtons.hidden = !tagCounts;
+    tagRow.hidden = !tagCounts && (!composer?.notice || composer.notice.hidden);
+  }
   $('topic-row')?.after(tagRow);
   let tagSignature;
   function showCounts(counts) {
     tagCounts = counts;
-    tagRow.hidden = !counts;
+    showTagRow();
     if (!counts) return;
     const signature = JSON.stringify([tag, counts]);
     if (tagSignature === signature) return;

@@ -454,9 +454,15 @@ body:has(#tag-row:not([hidden]), #sources.artifact-details:not([hidden])) main {
   background: #fff6cc; box-shadow: 1px 0 #15171acc, -1px 0 #15171acc;
 }
 
-.scroll-health { max-width: min(94vw, 62rem); max-height: 85vh; overflow: auto; color: inherit; background: Canvas; color: CanvasText; }
-.scroll-health button:first-child { float: right; }
-.scroll-health table { border-collapse: collapse; font-size: .9em; }
-.scroll-health th, .scroll-health td { padding: .18rem .6rem; text-align: left; border-bottom: 1px solid #8885; }
-.scroll-health h3 { margin: .8rem 0 .4rem; }
-.scroll-health p { margin: .35rem 0; }
+#tag-row { flex-wrap: wrap }
+#scroll-notice { margin-left: auto; text-align: right; font-size: 11px;
+  background: transparent; border-color: transparent; color: var(--link); overflow-wrap: anywhere }
+#scroll-notice.warning { color: #ffd393 }
+#scroll-notice:hover, #scroll-notice:focus-visible { border-color: currentColor }
+.scroll-notices { width: min(92vw, 36rem); max-height: 85vh; overflow: auto;
+  background: #202328; color: inherit; border: 1px solid #535a62; border-radius: 6px }
+.scroll-notices::backdrop { background: #0007 }
+.scroll-notices > button:first-child { float: right; margin-left: 1em }
+.scroll-notices h3 { margin: .8rem 0 .4rem; font-size: 1em }
+.scroll-notices p { margin: .35rem 0; overflow-wrap: anywhere }
+.scroll-notices small { color: var(--muted) }

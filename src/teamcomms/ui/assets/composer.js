@@ -1,6 +1,6 @@
 'use strict';
 // Hosts opt in with an authenticated endpoint and a live directory in the feed.
-window.scrollComposer = function ({refresh, resize}) {
+window.scrollComposer = function ({refresh, resize, noticeChanged}) {
   const config = document.querySelector('meta[name="scroll-compose"]');
   if (!config) return;
   const $ = id => document.getElementById(id);
@@ -71,38 +71,35 @@ window.scrollComposer = function ({refresh, resize}) {
       status.append(' ', b);
     }
   }
-  const health = document.createElement('button');
-  health.type = 'button';
-  health.textContent = 'Health';
-  health.title = 'Recording, delivery and curation';
-  $('refresh').after(health);
+  const notice = document.createElement('button');
+  notice.type = 'button';
+  notice.id = 'scroll-notice';
+  notice.hidden = true;
+  notice.setAttribute('aria-live', 'polite');
+  notice.setAttribute('aria-haspopup', 'dialog');
   const panel = document.createElement('dialog');
-  panel.className = 'scroll-health';
-  panel.setAttribute('aria-label', 'Recording and curation');
+  panel.className = 'scroll-notices';
+  panel.setAttribute('aria-label', 'Scroll updates');
   document.body.append(panel);
-  let queue = [], lastHealth;
-  const date = stamp => stamp ? new Date(stamp*1000).toLocaleString() : '—';
+  let queue = [], notices = [];
   function indicator() {
-    const count = queue.length;
-    health.textContent = (lastHealth?.warning ? '⚠ ' : '') + 'Health' + (count ? ' · ' + count + ' queued' : '');
-    health.classList.toggle('warning', !!lastHealth?.warning);
+    const messages = notices.map(n => n.text);
+    if (queue.length) messages.push(queue.length === 1 ?
+      'Prompt waiting for ' + queue[0].session : queue.length + ' prompts waiting for delivery');
+    const text = messages.length ? messages[0] + (messages.length > 1 ? ' · +' + (messages.length-1) : '') : '';
+    if (notice.textContent !== text) notice.textContent = text;
+    notice.title = messages.join('\n');
+    notice.classList.toggle('warning', !!notices.length);
+    if (notice.hidden !== !messages.length) {
+      notice.hidden = !messages.length;
+      noticeChanged();
+    }
   }
   function section(tag, label) {
     const el = document.createElement(tag);
     el.textContent = label;
     panel.append(el);
     return el;
-  }
-  function table(head, records) {
-    const el = section('table', '');
-    for (const [i, values] of [head, ...records].entries()) {
-      const tr = el.insertRow();
-      for (const v of values) {
-        const td = document.createElement(i ? 'td' : 'th');
-        td.textContent = v;
-        tr.append(td);
-      }
-    }
   }
   async function cancelPrompt(item, button) {
     button.disabled = true;
@@ -121,9 +118,14 @@ window.scrollComposer = function ({refresh, resize}) {
       button.disabled = false;
     }
   }
-  function showHealth(h) {
+  notice.onclick = () => {
     panel.replaceChildren();
     section('button', 'Close').onclick = () => panel.close();
+    for (const n of notices) {
+      section('h3', n.text);
+      section('p', n.detail);
+      if (n.since) section('small', 'Since ' + new Date(n.since*1000).toLocaleString());
+    }
     if (queue.length) section('h3', 'Queued prompts');
     for (const p of queue) {
       const row = section('p', p.session + ' · ' + p.host + (p.live ? ' ' : ' · unreachable '));
@@ -135,44 +137,25 @@ window.scrollComposer = function ({refresh, resize}) {
       b.onclick = () => cancelPrompt(p,b);
       row.append(a,' ',b);
     }
-    if (!h) return section('p','Health data unavailable.');
-    section('h3','Recording');
-    table(['Host','Last check','Pending','Oldest pending','Errors','Rejected'], h.hosts.map(r =>
-      [r.host,date(r.seen),r.pending,date(r.oldest),r.errors,r.rejected]));
-    section('h3','Curation · last run ' + date(h.last));
-    const q = h.queue, u = h.usage;
-    section('p', q.pending + ' pending · oldest ' + date(q.oldest) + ' · ' + q.partial + ' partial · ' + q.failed + ' failed');
-    section('p', 'Last 24h · ' + u.exchanges + ' reviewed · ' + u.calls + ' calls · ' + u.failures + ' errors · ' + u.retries + ' retries');
-    section('p', u.input_tokens + ' input + ' + u.cached_tokens + ' cached · ' + u.output_tokens + ' output tokens');
-    const pricing = section('a','Estimated USD ' + u.low.toFixed(4) + '–' + (2*u.low).toFixed(4) + ' · Flash list prices for reported usage');
-    pricing.href = 'https://api-docs.deepseek.com/quick_start/pricing/';
-    pricing.target = '_blank';
-    pricing.rel = 'noreferrer';
-    section('h3','Last recorded dialog');
-    table(['Session','Host','Dialog time','Last write'], h.sessions.map(s => [s.name,s.host,date(s.last),date(s.arrival)]));
-  }
-  async function checkHealth(detail = false) {
+    panel.showModal();
+  };
+  async function checkHealth() {
     try {
-      const res = await fetch(config.dataset.health + (detail ? '?detail=1' : ''), {cache:'no-store',redirect:'error'});
+      const res = await fetch(config.dataset.health, {cache:'no-store',redirect:'error'});
       if (!res.ok) throw new Error();
-      lastHealth = await res.json();
-      if (detail) showHealth(lastHealth);
+      const data = await res.json();
+      notices = data.notices || [];
     } catch {
-      lastHealth = {warning:true};
-      if (detail) showHealth(null);
+      notices = [{text:'Could not check for missing dialog',
+        detail:'Scroll will check again automatically. Your draft is unaffected.'}];
     }
     indicator();
   }
-  health.onclick = () => {
-    panel.replaceChildren();
-    section('p','Checking…');
-    panel.showModal();
-    checkHealth(true);
-  };
   if (config.dataset.health) {
     checkHealth();
     setInterval(() => { if (!document.hidden) checkHealth(); }, 60000);
-  } else health.hidden = true;
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkHealth(); });
+  }
   // Team messages never enter the private prompt broker. The human reviews
   // a fresh destination list on TeamComms before any publishing request.
   const teamId = id => id?.startsWith('team:');
@@ -379,6 +362,7 @@ window.scrollComposer = function ({refresh, resize}) {
   };
   $('composer').hidden = false;
   return {
+    notice,
     receipt: () => last && !['acknowledged','failed','cancelled'].includes(last.state) ? last.id : '',
     scope(ids) {
       const next = ids.length === 1 ? ids[0] : '';
