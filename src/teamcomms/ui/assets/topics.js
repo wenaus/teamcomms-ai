@@ -57,6 +57,29 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     plotToggle.title = !plotted ? 'Show compact artifacts' : detailed ? 'Hide artifacts' : 'Show artifact details';
   }
   const when = new Intl.DateTimeFormat('en-GB', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+  function artifactType(url) {
+    const host = url.hostname.toLowerCase();
+    const path = url.pathname.toLowerCase();
+    if (host === 'github.com' || host.endsWith('.github.com') || host === 'raw.githubusercontent.com')
+      return 'GitHub';
+    if (host === 'mail.google.com') return 'Gmail';
+    if (host === 'docs.google.com') return 'Google Docs';
+    if (host === 'drive.google.com') return 'Drive';
+    if (url.origin === location.origin) {
+      const base = new URL('../', location.href).pathname;
+      if (path.startsWith(base)) {
+        const section = path.slice(base.length).split('/')[0];
+        const types = {entry:'TJAI entry', scroll:'Scroll', poke:'Poke', capcom:'Capcom'};
+        if (Object.hasOwn(types, section)) return types[section];
+      }
+    }
+    if (/\/teamcomms(\/|$)/.test(path)) return 'TeamComms';
+    if (/\.pdf$/.test(path)) return 'PDF';
+    if (/\.(png|jpe?g|gif|webp|svg|avif)$/.test(path)) return 'Image';
+    if (/\.(mp4|mov|webm)$/.test(path)) return 'Video';
+    if (/\.(zip|tar|gz)$/.test(path)) return 'Archive';
+    return url.origin === location.origin ? 'Web page' : 'Ext link';
+  }
   function productLink(url, title) {
     try {
       const u = new URL(url);
@@ -88,7 +111,9 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
         source.title = 'Open the source conversation';
         source.setAttribute('aria-label', source.title + ' · ' + ref.title);
         const context = node('span', [...(ref.topics || []), ...(ref.intervals || [])].join(' · '), 'artifact-context');
-        const host = node('span', new URL(a.href).hostname, 'artifact-host');
+        const url = new URL(a.href);
+        const type = node('span', artifactType(url), 'artifact-type');
+        const host = node('span', url.hostname, 'artifact-host');
         const session = node('span', ref.session || '', 'artifact-session');
         const time = node('time');
         if (ref.stamp) {
@@ -97,7 +122,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
           time.textContent = when.format(date);
           time.title = date.toLocaleString();
         }
-        group.append(a, context, host, session, time, source);
+        group.append(a, type, context, host, session, time, source);
         timeline?.bindReference(group, ref);
         fragment.append(group);
       }

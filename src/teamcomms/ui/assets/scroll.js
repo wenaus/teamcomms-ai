@@ -97,6 +97,28 @@
   });
   const timeline = topicUI?.timeline || window.dialogTimeline?.({node, go});
   let tag = '';
+  const tagRow = node('div', undefined, 'band');
+  tagRow.id = 'tag-row';
+  tagRow.hidden = true;
+  const tagButtons = node('div');
+  tagRow.append(node('span', 'Tags'), tagButtons);
+  $('topic-row')?.after(tagRow);
+  let tagSignature;
+  function showCounts(counts) {
+    tagRow.hidden = !counts;
+    if (!counts) return;
+    const signature = JSON.stringify([tag, counts]);
+    if (tagSignature === signature) return;
+    tagSignature = signature;
+    const pills = counts.map(({tag:label, count}) => {
+      const pill = node('button', label + ' · ' + count.toLocaleString(), 'turn-tag');
+      pill.setAttribute('aria-pressed', label === tag);
+      pill.title = label === tag ? 'Clear the tag filter' : 'Filter this view by ' + label;
+      pill.onclick = () => filterTag(label);
+      return pill;
+    });
+    tagButtons.replaceChildren(...(pills.length ? pills : [node('span', 'No tags in this selection')]));
+  }
   const tagLine = node('div');
   tagLine.id = 'tag-line';
   tagLine.hidden = true;
@@ -106,7 +128,7 @@
     // the latest match rather than a cursor that may not have this tag.
     const p = new URLSearchParams(address('', query, selected, true).split('?')[1] || '');
     for (const k of ['at', 'offset', 'match', 'turn']) p.delete(k);
-    if (value) p.set('tag', value); else p.delete('tag');
+    if (value && value !== tag) p.set('tag', value); else p.delete('tag');
     navigate(location.pathname + (p.size ? '?' + p : ''));
   }
   function showTag(value) {
@@ -853,7 +875,7 @@
     }
     for (const label of row.tags || []) {
       const pill = node('button', label, 'turn-tag');
-      pill.title = 'Filter this view by ' + label;
+      pill.title = label === tag ? 'Clear the tag filter' : 'Filter this view by ' + label;
       pill.setAttribute('aria-pressed', label === tag);
       pill.onclick = () => filterTag(label);
       top.append(pill);
@@ -1049,9 +1071,13 @@
       if (version !== epoch) return;
       // The reader can move in either direction while a refresh is in flight.
       if (poll) syncFollow();
-      if (Number.isInteger(data.total)) total = data.total;
       $('error').hidden = true;
       topicUI?.update(data.topics, subject);
+      // A background check for newer dialog intentionally omits the search.
+      if (!(watching && query)) {
+        if (Number.isInteger(data.total)) total = data.total;
+        showCounts(data.tagCounts);
+      }
       const seen = new Map(rows.map(r => [r.id, r]));
       let revised = false;
       if (poll && !watching && !data.after) {
@@ -1171,6 +1197,7 @@
     lastStep = Math.max(step, lastStep);
     const p = new URLSearchParams(location.search);
     topicUI?.reset();
+    tagRow.hidden = true;
     showTag(topicUI && p.get('tag') || '');
     timeline?.restore(p);
     $('sources').hidden = true;

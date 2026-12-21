@@ -206,9 +206,12 @@ article.unread { border-left-color: #dab95d; background-color: #302c22 }
   border-top: 1px solid var(--line); padding-top: 4px; margin-top: 4px; color: var(--muted) }
 #tag-line strong { color: var(--mint) }
 #tag-line button { padding: 0 6px; min-height: 21px }
-article .meta button.turn-tag { color: #bde4da; font-size: 11px; font-weight: 500;
+#tag-row > div { max-height: none; overflow: visible; color: var(--muted); font-size: 11px }
+#tag-row button.turn-tag { min-height: 19px }
+article .meta button.turn-tag, #tag-row button.turn-tag { color: #bde4da; font-size: 11px; font-weight: 500;
   padding: 0 7px; line-height: 16px; border-radius: 12px; border: 1px solid #43645f; background: #203834 }
-article .meta button.turn-tag:is(:hover,[aria-pressed=true]) { color: white; border-color: var(--mint) }
+article .meta button.turn-tag:is(:hover,[aria-pressed=true]), #tag-row button.turn-tag:hover { color: white; border-color: var(--mint) }
+#tag-row button.turn-tag[aria-pressed=true] { background: var(--mint); color: #142722; border-color: var(--mint) }
 article .handoff { margin: 6px 0 2px; padding-left: 10px; border-left: 2px solid var(--mint) }
 article .handoff summary { color: var(--mint); font-size: 12px }
 article .handoff div { cursor: text; white-space: pre-wrap; overflow-wrap: anywhere; padding: 6px 0 }
@@ -238,17 +241,24 @@ article.topic-drop { outline: 2px solid var(--mint); outline-offset: -2px }
 #links .product a:first-child { border-radius: 4px 0 0 4px }
 #links .product a:last-child { flex: none; padding-inline: 6px; border-radius: 0 4px 4px 0; border-left: 0 }
 #links .product:is(.ref-match,:hover,:focus-within) a { background: #244c43; color: white; border-color: var(--mint) }
+#links-label { flex: none }
 #links-label button { padding: 0; background: none; border: none; color: var(--link); white-space: nowrap }
 #links-label button::after { content: ' ▸' }
 #links-label button[aria-expanded=true]::after { content: ' ▾' }
-#sources:not(.artifact-details) .product > :not(a) { display: none }
+#sources:not(.artifact-details) .product > :not(a,.artifact-type) { display: none }
+.artifact-type { white-space: nowrap; color: var(--muted); font-size: 11px }
+#sources:not(.artifact-details) .artifact-type { display: flex; align-items: center; padding: 0 5px;
+  background: #24282d; border: 1px solid #454c55; border-left: 0 }
+#sources:not(.artifact-details) .product:is(.ref-match,:hover,:focus-within) .artifact-type {
+  background: #244c43; color: white; border-color: var(--mint) }
 /* Grow the pinned section with the list. For very long lists the page itself
    can extend past the viewport, leaving the dialog accessible below it. */
 header:has(#bands #sources.artifact-details:not([hidden])) { flex: none; max-height: none; overflow: visible }
 body:has(#sources.artifact-details:not([hidden])) main { min-height: min(22dvh, 10rem) }
 #sources.artifact-details #links {
-  display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 18ch) auto auto auto;
-  flex: 1; min-width: 0; max-height: none; overflow: visible; gap: 0 10px;
+  display: grid; justify-content: start;
+  grid-template-columns: fit-content(43%) max-content fit-content(32%) fit-content(18ch) fit-content(14ch) max-content max-content;
+  flex: 1; min-width: 0; max-height: none; overflow: visible; gap: 0 8px;
 }
 #sources.artifact-details .product {
   grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center;
@@ -264,7 +274,7 @@ body:has(#sources.artifact-details:not([hidden])) main { min-height: min(22dvh, 
 @media (max-width: 850px) {
   #sources.artifact-details #links { display: block }
   #sources.artifact-details .product { display: flex; flex-wrap: wrap; gap: 0 8px; padding: 3px 0 }
-  #sources.artifact-details .product a:first-child { width: 100%; padding-inline: 0 }
+  #sources.artifact-details .product a:first-child { padding-inline: 0 }
   #sources.artifact-details .artifact-context:not(:empty) { width: 100% }
   #sources.artifact-details .product a:last-child { margin-left: auto }
 }
