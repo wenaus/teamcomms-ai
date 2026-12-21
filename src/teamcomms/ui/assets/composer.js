@@ -58,7 +58,8 @@ window.scrollComposer = function ({refresh, resize}) {
     const hint = !chosen ? 'Choose a live session' : chosen.delivery === 'codex_app_server'
       ? 'Start a turn or steer the current turn' : chosen.delivery === 'claude_socket'
       ? 'Send at the next turn boundary' : 'Queue for the next input';
-    send.title = picker.title = chosen ? label + ' · ' + hint : hint;
+    picker.title = chosen ? label + ' · ' + hint : hint;
+    send.title = 'Shift-Return to send · ' + picker.title;
   }
   function populate() {
     if (!manual && !pending && !(field.value && target)) {
@@ -92,7 +93,13 @@ window.scrollComposer = function ({refresh, resize}) {
     if (!last) report('');
     field.focus();
   };
-  // Only the button sends. All text input, including Return and IME, stays native.
+  // Leave plain Return and composition to the textarea.
+  field.onkeydown = e => {
+    if (e.key !== 'Enter' || !e.shiftKey || e.altKey || e.ctrlKey || e.metaKey ||
+        e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+    e.preventDefault();
+    if (!e.repeat) send.click();
+  };
   field.oninput = () => {
     request = '';
     if (!last) report('');
