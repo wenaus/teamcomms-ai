@@ -386,6 +386,8 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
   let lastMove, reveal, dropTarget;
   function clearDrop() {
     dropTarget?.classList.remove('topic-drop');
+    dropTarget?.removeAttribute('data-insert');
+    dropTarget?.removeAttribute('data-nested');
     dropTarget = null;
   }
   function moveTopic(item, parent, undo = false) {
@@ -396,38 +398,74 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
       reveal = item.id;
     });
   }
-  function dropOnTopic(target, destination) {
-    function allowed() {
+  function dropOnTopic(name, destination, target = name, rows) {
+    function placement(event) {
       const item = topics.get(dragging);
-      return item && !busy && item.id !== destination.id && item.parent !== destination.id &&
-        (!destination.parent || item.parent) && ![...topics.values()].some(t => t.parent === item.id);
+      if (!item || busy || item.id === destination.id) return;
+      const hasChildren = [...topics.values()].some(t => t.parent === item.id);
+      if (rows) {
+        const box = target.getBoundingClientRect();
+        const y = (event.clientY - box.top) / box.height;
+        // The full plot width is available for precise positioning. Leave
+        // the middle of the name available for the existing move and merge.
+        if (!name.contains(event.target) || y < 0.28 || y > 0.72 ||
+            (hasChildren && !destination.parent)) {
+          if (item.id === destination.parent || (hasChildren && destination.parent)) return;
+          return y < 0.5 ? 'before' : 'after';
+        }
+      }
+      if (!hasChildren && item.parent !== destination.id && (!destination.parent || item.parent))
+        return 'file';
     }
     target.ondragover = event => {
-      if (!allowed()) return;
+      const where = placement(event);
+      clearDrop();
+      if (!where) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = 'move';
-      if (target !== dropTarget) {
-        clearDrop();
-        dropTarget = target;
-        target.classList.add('topic-drop');
+      if (where === 'file') {
+        dropTarget = name;
+        name.classList.add('topic-drop');
+        return;
       }
+      dropTarget = target;
+      // A top-level topic travels with all its expanded subtopics.
+      if (where === 'after' && !destination.parent) {
+        while (dropTarget.nextElementSibling?.querySelector('.subtopic'))
+          dropTarget = dropTarget.nextElementSibling;
+      }
+      dropTarget.dataset.insert = where;
+      dropTarget.toggleAttribute('data-nested', !!destination.parent);
     };
     target.ondragleave = event => {
-      if (dropTarget === target && !target.contains(event.relatedTarget)) clearDrop();
+      if (!target.contains(event.relatedTarget)) clearDrop();
     };
     target.ondrop = event => {
+      const where = placement(event);
       clearDrop();
-      if (!allowed()) return;
+      if (!where) return;
       event.preventDefault();
       const item = topics.get(dragging);
       dragging = '';
-      if (destination.parent) confirmMerge(item, destination);
-      else moveTopic(item, destination.id);
+      if (where === 'file') {
+        if (destination.parent) confirmMerge(item, destination);
+        else moveTopic(item, destination.id);
+        return;
+      }
+      const parent = destination.parent;
+      const order = rows.filter(t => t.parent === parent && t.id !== item.id).map(t => t.id);
+      order.splice(order.indexOf(destination.id) + Number(where === 'after'), 0, item.id);
+      write('parent', {id:item.id, parent, expected_parent:item.parent, order}, () => {
+        lastMove = parent === item.parent ? null : {id:item.id, parent, previous:item.parent};
+        timeline.setSort('manual');
+        signature = '';
+        reveal = item.id;
+      });
     };
   }
   function chip(t, selected) {
     const b = button(t.name, () => open(selected && !dataForTopic?.interval ? '' : t.id));
-    b.title = t.count + ' turns · ' + (t.auto ? 'Discovered' : 'Edited') + ' · Drag onto a turn to assign, or onto a top-level topic to move under it' +
+    b.title = t.count + ' turns · ' + (t.auto ? 'Discovered' : 'Edited') + ' · Drag between rows to order, onto a turn to assign, or onto a top-level topic to move under it' +
       (t.parent ? ' · Drop onto another subtopic to merge' : '');
     b.draggable = true;
     b.ondragstart = e => {
