@@ -123,7 +123,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
   }
   let sort = 'recent';
   try { if (localStorage.getItem('scroll.topicSort') === 'alpha') sort = 'alpha'; } catch {}
-  function artifactRow(tracks, refs, start, width, redraw) {
+  function artifactRow(tracks, refs, start, width, redraw, add) {
     const row = node('div', undefined, 'time-lane artifact-lane');
     const line = node('div', undefined, 'time-line');
     const title = 'Artifacts · ' + refs.length;
@@ -144,6 +144,13 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
         '<path d="M12 6.5v5.8l4 2.4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       tools.append(control);
     }
+    add.className = 'topic-add';
+    add.title = 'Add topic';
+    add.setAttribute('aria-label', add.title);
+    add.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+      'stroke-linejoin="round" aria-hidden="true"><path d="M3 3h9l10 10-9 9L3 12Z"/>' +
+      '<circle cx="8" cy="8" r="1.5"/></svg>';
+    tools.append(add);
     tools.append((refs.length && artifactLabel?.(title)) || node('span', title));
     row.append(tools, line);
     tracks.append(row);
@@ -211,7 +218,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
     if (relevant.length < items.length || all)
       bar.append(button(all ? 'In range' : 'Browse topics', toggle,
         all ? 'Only topics in this window' : 'Browse all topics'));
-    bar.append(add);
+    if (collapsed || (!visible.length && !artifacts.length)) bar.append(add);
     const labels = node('div', undefined, 'time-scale');
     const hint = node('span', '', 'time-hint');
     hint.setAttribute('role', 'status');
@@ -236,7 +243,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
     }
     labels.append(node('span'), ticks);
     band.append(labels, tracks);
-    artifactRow(tracks, artifacts, start, width, redraw);
+    artifactRow(tracks, artifacts, start, width, redraw, add);
     const byName = new Intl.Collator(undefined, {sensitivity:'base', numeric:true});
     const latest = t => all ? t.latest : lanes[t.id]?.at(-1)?.end || t.latest;
     const sorted = [...visible].sort((a, b) =>
