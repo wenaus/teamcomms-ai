@@ -72,6 +72,25 @@ article[aria-current=true] { outline: 1px solid #ffdb92; outline-offset: -1px }
 #resume { margin-left: calc(var(--section-gap) - 6px) }
 #error { color: #ffb19a; padding: 5px }
 main { flex: 1; overflow: auto; overflow-anchor: none; overscroll-behavior: contain }
+#composer { position: fixed; inset: auto 0 0; z-index: 3;
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 8px;
+  align-items: start; flex: none; padding: 7px 12px max(7px, env(safe-area-inset-bottom));
+  background: #202328; border-top: 1px solid #606974 }
+#composer select, #prompt-text, #prompt-send { font: inherit; color: inherit; background: #181a1d;
+  padding: 5px 8px; border: 1px solid #505964; border-radius: 4px; min-height: 31px }
+body:has(#composer:not([hidden]))::after { content: ""; flex: 0 0 var(--composer-height, 46px) }
+#composer select { max-width: min(26vw, 27ch); text-overflow: ellipsis }
+#prompt-text { width: 100%; resize: none; max-height: 66dvh; overflow-y: auto; line-height: 1.5 }
+#prompt-text:focus, #composer select:focus { outline: 1px solid var(--link) }
+#prompt-send { background: #253c51; color: #bcddff; border-color: #699aca; padding-inline: 14px }
+#prompt-send:enabled:hover { background: #33516e }
+#prompt-status { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere }
+#prompt-status.warning { color: #ffd393 }
+@media (max-width: 600px) {
+  #composer { padding-inline: 7px; grid-template-columns: minmax(0,1fr) auto }
+  #prompt-text { grid-column: 1 / -1; grid-row: 1; font-size: 16px; max-height: 54dvh }
+  #composer select { max-width: 100% }
+}
 article { padding: 7px 12px 8px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; cursor: pointer }
 article:hover { background: #22262b }
 article[data-role=human], article[data-role=user] { border-left-color: #62ad90; background: #1b2424 }

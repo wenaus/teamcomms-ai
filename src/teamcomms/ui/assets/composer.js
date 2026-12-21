@@ -1,0 +1,158 @@
+'use strict';
+// Hosts opt in with an authenticated endpoint and a live directory in the feed.
+window.scrollComposer = function ({refresh, resize}) {
+  const config = document.querySelector('meta[name="scroll-compose"]');
+  if (!config) return;
+  const $ = id => document.getElementById(id);
+  const picker = $('prompt-session'), field = $('prompt-text'), send = $('prompt-send');
+  const status = $('prompt-status');
+  const key = 'scroll-draft:' + location.pathname + ':' + config.dataset.user;
+  let target = '', label = '', manual = false, scope, choices = [], signature;
+  let request = '', pending = false, last = null;
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(key));
+    if (draft?.text) {
+      field.value = draft.text;
+      ({target, label, request} = draft);
+      manual = true;
+    }
+  } catch { /* An in-memory draft still works without tab storage. */ }
+
+  function save() {
+    try {
+      if (!field.value) sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key, JSON.stringify({text:field.value, target, label, request}));
+    } catch { /* Never block editing on storage. */ }
+  }
+  function fit() {
+    const scroll = field.scrollTop;
+    field.style.height = 'auto';
+    field.style.height = (field.scrollHeight + field.offsetHeight - field.clientHeight) + 'px';
+    field.scrollTop = scroll;
+  }
+  function report(message, warning = false) {
+    status.hidden = !message;
+    status.classList.toggle('warning', warning);
+    status.textContent = message;
+  }
+  const states = {
+    pending:'Waiting for receiver', uncertain:'Delivery unconfirmed', written_to_transport:'Sent to socket',
+    accepted_by_client:'Accepted by client', queued_in_client:'Queued in client',
+    acknowledged:'Acknowledged', expired:'Expired before delivery', failed:'Delivery failed',
+  };
+  function receipt(row) {
+    if (!last || row?.id !== last.id || row.state === last.state) return;
+    last.state = row.state;
+    const bad = ['failed','expired','uncertain'].includes(row.state);
+    report((states[row.state] || 'Unknown state') + ' · ' + last.label + ' · ', bad);
+    const link = document.createElement('a');
+    link.href = '?turn=' + encodeURIComponent(row.id);
+    link.textContent = 'View prompt';
+    status.append(link);
+  }
+  function controls() {
+    const chosen = choices.find(s => s.id === target);
+    send.disabled = pending || !chosen || !field.value.trim();
+    picker.disabled = pending;
+    field.readOnly = pending;
+    const hint = !chosen ? 'Choose a live session' : chosen.delivery === 'codex_app_server'
+      ? 'Start a turn or steer the current turn' : chosen.delivery === 'claude_socket'
+      ? 'Send at the next turn boundary' : 'Queue for the next input';
+    send.title = picker.title = chosen ? label + ' · ' + hint : hint;
+  }
+  function populate() {
+    if (!manual && !pending && !(field.value && target)) {
+      const matches = choices.filter(s => scope && (s.name === scope || s.native_id === scope));
+      target = matches.length === 1 ? matches[0].id : '';
+    }
+    const items = choices.map(s => {
+      const duplicate = choices.some(t => t.id !== s.id && t.name === s.name && t.host === s.host);
+      return [s.id, [s.name, s.host, s.model || s.client, duplicate && s.native_id.slice(0,8),
+                     ['codex_queue','pull'].includes(s.delivery) && 'queued'].filter(Boolean).join(' · ')];
+    });
+    const selected = items.find(([id]) => id === target);
+    if (selected) label = selected[1];
+    else if (target) items.unshift([target, label + ' · offline']);
+    else label = '';
+    const next = JSON.stringify(items);
+    if (next !== signature) {
+      picker.replaceChildren(new Option('Choose session', ''));
+      for (const [id, title] of items) picker.add(new Option(title, id));
+      signature = next;
+    }
+    picker.value = target;
+    controls();
+  }
+  picker.onchange = () => {
+    manual = true;
+    target = picker.value;
+    request = '';
+    populate();
+    save();
+    if (!last) report('');
+    field.focus();
+  };
+  // Only the button sends. All text input, including Return and IME, stays native.
+  field.oninput = () => {
+    request = '';
+    if (!last) report('');
+    save();
+    controls();
+    fit();
+  };
+  let width;
+  new ResizeObserver(() => {
+    document.body.style.setProperty('--composer-height', $('composer').offsetHeight + 'px');
+    resize();
+  }).observe($('composer'));
+  new ResizeObserver(() => {
+    if (width !== field.clientWidth) { width = field.clientWidth; fit(); }
+  }).observe(field);
+  send.onclick = async () => {
+    if (send.disabled || pending) return;
+    request ||= crypto.randomUUID();
+    save();
+    pending = true;
+    last = null;
+    controls();
+    report('Sending to ' + label + '…');
+    try {
+      const response = await fetch(config.content, {
+        method:'POST', mode:'same-origin', redirect:'error', cache:'no-store',
+        headers:{'Content-Type':'application/json', 'X-CSRFToken':config.dataset.csrf},
+        body:JSON.stringify({target, text:field.value, request}), signal:AbortSignal.timeout(25000),
+      });
+      if (response.status === 403) return report('Sign in again and reload to send. Draft retained.', true);
+      const result = await response.json();
+      if (!response.ok) return report(result.error || 'Could not send. Draft retained.', true);
+      if (!result.id || result.target !== target) throw new Error();
+      last = {id:result.id, label};
+      field.value = request = '';
+      save();
+      receipt(result);
+      refresh();
+    } catch {
+      report('Send unconfirmed. Retry unchanged to check the same request.', true);
+    } finally {
+      pending = false;
+      populate();
+      fit();
+      field.focus();
+    }
+  };
+  $('composer').hidden = false;
+  return {
+    receipt: () => last && !['acknowledged','failed','expired'].includes(last.state) ? last.id : '',
+    scope(ids) {
+      const next = ids.length === 1 ? ids[0] : '';
+      if (next !== scope && !field.value && !pending) manual = false;
+      scope = next;
+      populate();
+    },
+    update(targets, result) {
+      choices = targets || [];
+      populate();
+      receipt(result);
+    },
+  };
+};

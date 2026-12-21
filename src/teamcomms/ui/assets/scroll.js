@@ -37,6 +37,10 @@
   let reading = null;
   let rows = [], selected = new Set(), names = new Map(), unfolded = new Set();
   let pinned = new Set();
+  const composer = window.scrollComposer?.({
+    refresh: () => load('poll'),
+    resize: () => { if (follow && !after) main.scrollTop = main.scrollHeight; },
+  });
   const sessionButtons = new Map();
   let sessionChoices = null;
   const markdown = new WeakMap();
@@ -1029,6 +1033,7 @@
     const wholeBoard = poll && !watching && !before && rows.length <= 12 &&
       rows.some(r => r.role === 'note');
     const params = new URLSearchParams();
+    if (composer?.receipt()) params.set('receipt', composer.receipt());
     if (subject) params.set('topic', subject);
     if (tag) params.set('tag', tag);
     timeline?.parameters(params, true, true);
@@ -1072,6 +1077,7 @@
       // The reader can move in either direction while a refresh is in flight.
       if (poll) syncFollow();
       $('error').hidden = true;
+      composer?.update(data.promptTargets, data.promptReceipt);
       topicUI?.update(data.topics, subject);
       // A background check for newer dialog intentionally omits the search.
       if (!(watching && query)) {
@@ -1208,6 +1214,7 @@
     focus = p.get('turn') || '';
     pinned = new Set(p.getAll('pin'));
     selected = new Set([...pinned, ...p.getAll('session')]);
+    composer?.scope([...selected]);
     searchAny = selected.size > 0 && p.get('scope') === 'any';
     returnTo = focus ? p.get('from') || '' : '';
     distilled = p.get('view') !== 'all';
