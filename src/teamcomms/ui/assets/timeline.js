@@ -148,8 +148,9 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
     add.title = 'Add topic';
     add.setAttribute('aria-label', add.title);
     add.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
-      'stroke-linejoin="round" aria-hidden="true"><path d="M3 3h9l10 10-9 9L3 12Z"/>' +
-      '<circle cx="8" cy="8" r="1.5"/></svg>';
+      'stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' +
+      '<path d="M2 5Q2 4 3 4H9L12 7H21Q22 7 22 8V19Q22 20 21 20H3Q2 20 2 19Z"/>' +
+      '<path d="M12 10.5V16.5M9 13.5H15"/></svg>';
     tools.append(add);
     tools.append((refs.length && artifactLabel?.(title)) || node('span', title));
     row.append(tools, line);
