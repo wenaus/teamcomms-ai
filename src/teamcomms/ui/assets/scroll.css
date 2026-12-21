@@ -323,6 +323,11 @@ header:has(#topic-row:not([hidden]) .topic-lanes) { max-height: 75dvh }
   text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: transparent }
 #topic-row .time-lane button[draggable]:hover, #topic-row .time-lane button[draggable][aria-pressed=true] {
   background: color-mix(in srgb, var(--ink) 20%, transparent); color: white }
+.lane-name { display: flex; min-width: 0 }
+.lane-name.subtopic { padding-left: 22px }
+.lane-name button[draggable] { flex: 1; min-width: 0 }
+.lane-name button[aria-expanded] { min-height: 15px; width: 18px; padding: 0; border: none;
+  color: var(--ink); line-height: 15px; background: transparent }
 .time-line { position: relative; height: 15px;
   background: linear-gradient(90deg, #ffffff21 1px, transparent 1px) 0 0 / calc(100% / 6) 100%,
   linear-gradient(#383e46,#383e46) center/100% 1px no-repeat }

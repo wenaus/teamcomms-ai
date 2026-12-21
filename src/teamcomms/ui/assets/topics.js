@@ -127,6 +127,8 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
       summary.firstChild.style.color = timeline.color(t.id);
       timeline.title(summary, topics, t.id);
     }
+    const parent = topics.get(t.parent);
+    if (parent) summary.prepend(button(parent.name + ' ›', () => open(parent.id), 'Show the whole topic'));
     for (const [mode, label, n] of [['artifacts', 'Artifacts', dataForTopic.artifacts.length],
         ['links', 'All links', Object.keys(dataForTopic.links).length]]) {
       const b = button(label + ' (' + n + ')', () => {
@@ -162,7 +164,8 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
       dialog.close();
       if (action === 'create' && !fields.turn)
         staged = {id:data.id, sessions:sessionKey()};
-      if (action === 'merge' && current === fields.id) open(data.id);
+      if (action === 'create' && fields.parent) open(data.id);
+      else if (action === 'merge' && current === fields.id) open(data.id);
       else if (action === 'discard' && current === fields.id) open('');
       else reload(action === 'remove' && current === fields.id);
     } catch (e) {
@@ -212,11 +215,32 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
     dialog.append(form);
     if (topic) {
       const others = [...topics.values()].filter(t => t.id !== topic.id);
-      if (others.length) picker(others, 'Merge into', target => {
+      const hasChildren = others.some(t => t.parent === topic.id);
+      if (!topic.parent) {
+        const add = node('form');
+        const name = node('input');
+        name.placeholder = 'New subtopic';
+        name.setAttribute('aria-label', name.placeholder);
+        name.required = true;
+        name.maxLength = 80;
+        add.append(name, node('button', 'Add subtopic'));
+        add.onsubmit = e => {
+          e.preventDefault();
+          write('create', {name:name.value, parent:topic.id});
+        };
+        dialog.append(add);
+      }
+      if (!hasChildren) {
+        const roots = others.filter(t => !t.parent && t.id !== topic.parent);
+        if (roots.length) picker(roots, 'Move under', parent => write('parent', {id:topic.id, parent}));
+        if (topic.parent) dialog.append(button('Make top-level topic', () =>
+          write('parent', {id:topic.id, parent:null})));
+      }
+      if (!hasChildren && others.length) picker(others, 'Merge into', target => {
         if (confirm('Move “' + topic.name + '” and its history into “' + topics.get(target).name + '”?'))
           write('merge', {id:topic.id, target});
       });
-      dialog.append(button('Discard topic', () => {
+      if (!hasChildren) dialog.append(button('Discard topic', () => {
         if (confirm('Discard “' + topic.name + '”? The dialog will be kept.'))
           write('discard', {id:topic.id});
       }));
@@ -241,7 +265,7 @@ window.scrollTopics = function ({node, link, open, go, readingTime, reload, repo
   function draw() {
     if (timeline && activity) {
       const focus = current && !activity.interval;
-      const items = focus ? [topics.get(current)].filter(Boolean) : listed;
+      const items = focus ? [topics.get(current), ...listed.filter(t => t.parent === current)].filter(Boolean) : listed;
       return timeline.plot({band, data:activity, items, current, all:!focus && all,
         toggle:() => { all = !all; draw(); }, redraw:draw,
         add:button('+ Topic', () => editor(), 'Create a topic and drag the name onto a turn')});

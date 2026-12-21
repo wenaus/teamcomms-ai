@@ -167,6 +167,7 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
     artifactResize = new ResizeObserver(arrange);
     artifactResize.observe(line);
   }
+  const expanded = new Set();
   function plot({band, data, items, current, all, toggle, add, redraw}) {
     artifactResize?.disconnect();
     dismiss();
@@ -183,7 +184,8 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
     const later = button('›', () => move(end + width), 'Later window');
     later.disabled = end >= now;
     bar.append(fold, earlier, later);
-    const relevant = items.filter(t => lanes[t.id] || t.id === current || !t.count && !t.auto);
+    const relevant = items.filter(t => lanes[t.id] || t.id === current ||
+      data.timeline.branches?.includes(t.id) || !t.parent && !t.count && !t.auto);
     const visible = all ? items : relevant;
 
     if (relevant.length < items.length || all)
@@ -215,13 +217,37 @@ window.dialogTimeline = function ({node, button, chip, go, readingTime, productL
     labels.append(node('span'), ticks);
     band.append(labels, tracks);
     if (artifacts.length) artifactRow(tracks, artifacts, start, width);
-    const ordered = [...visible].sort((a, b) =>
+    const sorted = [...visible].sort((a, b) =>
       Number(b.id === current) - Number(a.id === current) ||
       (lanes[b.id]?.at(-1).end || 0) - (lanes[a.id]?.at(-1).end || 0));
+    const children = new Map();
+    const ids = new Set(sorted.map(t => t.id));
+    for (const t of sorted) {
+      if (!t.parent || !ids.has(t.parent)) continue;
+      if (!children.has(t.parent)) children.set(t.parent, []);
+      children.get(t.parent).push(t);
+    }
+    const ordered = [];
+    for (const t of sorted) {
+      if (children.has(t.parent)) continue;
+      ordered.push(t);
+      if (expanded.has(t.id)) ordered.push(...(children.get(t.id) || []));
+    }
     for (const t of ordered) {
       const row = node('div', undefined, 'time-lane');
       row.style.setProperty('--ink', color(t.id));
-      const name = chip(t, t.id === current);
+      const name = node('div', undefined, 'lane-name');
+      if (children.has(t.id)) {
+        const shown = expanded.has(t.id);
+        const arrow = button(shown ? '▾' : '▸', () => {
+          if (shown) expanded.delete(t.id); else expanded.add(t.id);
+          redraw();
+        }, (shown ? 'Hide' : 'Show') + ' subtopics of ' + t.name);
+        arrow.setAttribute('aria-expanded', shown);
+        arrow.setAttribute('aria-label', arrow.title);
+        name.append(arrow);
+      } else if (children.has(t.parent)) name.classList.add('subtopic');
+      name.append(chip(t, t.id === current));
       const line = node('div', undefined, 'time-line');
       row.append(name, line);
       tracks.append(row);
