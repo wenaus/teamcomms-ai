@@ -45,10 +45,10 @@ def check():
             if body.get('action') == 'compare':
                 return route.fulfill(json=dict(title='', content='Old item', changes=[['replace',0,1,0,1]]))
             if body.get('action') == 'delete':
-                assert body['confirmed'] and body['id'] == 'note' and body['revision'] == 1
+                assert body['confirmed'] and body['id'] == 'note' and body['revision'] == 1700000100
                 board.clear()
                 return route.fulfill(json={'deleted': True})
-            board.append(dict(id='note', canDelete=True, revision=1, href='/entry/note/', time=turns[-1]['time']+1, session='_myboard', role='note',
+            board.append(dict(id='note', canDelete=True, revision=1700000100, boardVersion=2, href='/entry/note/', time=turns[-1]['time']+1, session='_myboard', role='note',
                               speaker='Me', text=body['text'], origin=body.get('origin')))
             route.fulfill(json={'id':'note'})
         elif url.path.startswith('/assets/'):
@@ -448,6 +448,12 @@ def check():
         page.locator('#turn-tc .board-link').click()
         expect(page.locator('#turn-note')).to_contain_text('Calibration news')
         assert 'session=_myboard' in page.url and board[0]['origin'] == 'tc'
+        page.get_by_role('button', name='History · v2').click()
+        expect(page.locator('.bh-content .del')).to_contain_text('Old item')
+        expect(page.locator('.bh-actions button')).to_be_enabled()
+        expect(page.locator('.bh-tools a')).to_be_hidden()
+        page.keyboard.press('Escape')
+        page.click('#board-cancel')
         expect(page.locator('#board-summary')).to_contain_text('1 entry')
         expect(page.locator('#board-summary a')).to_have_attribute('href','/scroll?session=_myboard')
         expect(page.locator('#turn-note .copy_scrollpoint')).to_have_count(0)
@@ -469,7 +475,7 @@ def check():
         expect(page.locator('#turn-note')).to_have_count(0)
         board.append(dict(id='shared', time=turns[-1]['time']+1, session='_tcboard', role='note',
                           revision=1, speaker='A', text='Shared item', href='https://tc.test/entries/x',
-                          teamRevision=2, teamEntry='x', teamTitle='',
+                          boardVersion=2, teamEntry='x', teamTitle='',
                           boardUrl='https://tc.test/entries/x?board=tc', canDelete=False))
         page.goto('https://scroll.test/scroll?session=_tcboard&turn=shared')
         page.click('button.new-note')

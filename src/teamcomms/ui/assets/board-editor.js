@@ -54,7 +54,7 @@ window.editBoardItem = function ({
   $('board-heading').textContent = heading;
   $('be-audience').textContent = audience;
   if (versions) {
-    $('board-heading').textContent += ' · v' + revision;
+    $('board-heading').textContent += ' · v' + versions.number;
     $('be-history').hidden = false;
   }
   name.hidden = !showTitle;
@@ -225,7 +225,8 @@ window.editBoardItem = function ({
   async function commit(restore = null) {
     if (busy) return;
     if (restore === null ? !panel.hidden || submitButton.disabled :
-        panel.hidden || dirty() || !Number.isInteger(restore) || restore < 1 || restore >= revision) return;
+        panel.hidden || dirty() || !Number.isInteger(restore) || restore < 1 || restore >= versions.number) return;
+    if (restore && versions.confirmRestore && !versions.confirmRestore(restore)) return;
     busy = true;
     report('');
     status('Saving…');
@@ -259,4 +260,5 @@ window.editBoardItem = function ({
   updateSave();
   if (restored) status('Draft restored');
   if (storageError) status('Draft storage unavailable');
+  if (versions?.open) historyButton.click();
 };

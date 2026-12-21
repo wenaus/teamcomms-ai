@@ -1,4 +1,4 @@
-/* Read TC history without replacing the editor or touching its undo stack. */
+/* Both boards keep the draft, cursor and undo stack in place while comparing. */
 'use strict';
 window.boardHistory = function (panel, versions, draft, dirty, restore) {
   panel.innerHTML = `
@@ -21,7 +21,7 @@ window.boardHistory = function (panel, versions, draft, dirty, restore) {
   const list = $('.bh-list'), more = $('.bh-more'), notice = $('.bh-notice');
   const output = $('.bh-content'), link = $('.bh-tools a'), action = $('.bh-actions button');
   const info = $('.bh-actions span');
-  const target = dirty ? 'Your draft' : 'v' + draft.revision;
+  const target = dirty ? 'Your draft' : 'v' + versions.number;
   let latest, selected, before, comparison, mode = 'changes';
   const node = (tag, value, style = '') => {
     const element = document.createElement(tag);
@@ -38,7 +38,7 @@ window.boardHistory = function (panel, versions, draft, dirty, restore) {
     if (mode === 'both') {
       for (const [name, version] of [[label, comparison], [target, draft]]) {
         const column = node('div', '');
-        column.append(node('strong', name + ' · ' + (version.title || 'Untitled')), node('pre', version.content));
+        column.append(node('strong', name + (version.title ? ' · ' + version.title : '')), node('pre', version.content));
         part.append(column);
       }
     } else {
@@ -57,7 +57,7 @@ window.boardHistory = function (panel, versions, draft, dirty, restore) {
         if (op === 'equal') chunk('', old.slice(a, b));
         else { chunk('del', old.slice(a, b)); chunk('add', current.slice(c, d)); }
       }
-      part.prepend(node('div', different ? '− ' + label + '   + ' + target : 'Title and text match ' + target, 'bh-legend'));
+      part.prepend(node('div', different ? '− ' + label + '   + ' + target : 'No changes from ' + target, 'bh-legend'));
     }
     output.replaceChildren(part);
     output.scrollTop = 0;
@@ -74,13 +74,15 @@ window.boardHistory = function (panel, versions, draft, dirty, restore) {
       const data = await versions.read({action:'compare', number, text:draft.content});
       if (selected !== number || !list.isConnected) return;
       comparison = data;
-      link.href = versions.url(number);
-      link.textContent = 'Open v' + number + ' ↗';
-      link.hidden = false;
-      action.disabled = dirty || latest !== draft.revision || number >= draft.revision;
+      if (versions.url) {
+        link.href = versions.url(number);
+        link.textContent = 'Open v' + number + ' ↗';
+        link.hidden = false;
+      }
+      action.disabled = dirty || latest !== versions.number || number >= versions.number;
       action.textContent = 'Review restore v' + number + '…';
       info.textContent = dirty ? 'Save or discard your draft before restoring.' :
-        latest !== draft.revision ? 'Reopen the latest version to restore.' :
+        latest !== versions.number ? 'Reopen the latest version to restore.' :
         number === latest ? 'This is the current version.' : 'Restoring creates v' + (latest + 1) + ' and keeps all versions.';
       render();
     } catch (error) {
@@ -94,7 +96,7 @@ window.boardHistory = function (panel, versions, draft, dirty, restore) {
       const data = await versions.read({action:'history', before});
       if (!list.isConnected) return;
       latest = data.latest;
-      notice.textContent = latest !== draft.revision ? 'Newer version available · v' + latest :
+      notice.textContent = latest !== versions.number ? 'Newer version available · v' + latest :
         data.pending ? 'Earlier versions are still syncing. Reopen History to refresh.' : '';
       for (const item of data.revisions) {
         const button = node('button', '');
@@ -110,9 +112,9 @@ window.boardHistory = function (panel, versions, draft, dirty, restore) {
       more.textContent = 'Older versions';
       if (!selected && list.children.length) {
         const first = data.revisions[0].number;
-        select(!dirty && first === draft.revision && data.revisions.length > 1 ? data.revisions[1].number : first);
+        select(!dirty && first === versions.number && data.revisions.length > 1 ? data.revisions[1].number : first);
       } else if (!selected) output.textContent = 'No versions have been synced yet.';
-      if (latest !== draft.revision) action.disabled = true;
+      if (latest !== versions.number) action.disabled = true;
     } catch (error) {
       notice.textContent = error.message;
       more.hidden = false;

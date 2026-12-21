@@ -646,7 +646,7 @@
     }
     if (editing) {
       payload.set('entry', editing.teamEntry);
-      payload.set('revision', editing.teamRevision);
+      payload.set('revision', editing.boardVersion);
     }
     try {
       if (source) {
@@ -672,30 +672,35 @@
       popup.location.replace(url.href);
     });
   }
-  function compose(id, text = '', editing = null, source, parts) {
+  function compose(id, text = '', editing = null, source, parts, openHistory = false) {
     const shared = id === '_tcboard';
     const title = editing?.teamTitle || '';
     const board = names.get(id).name;
-    const revision = shared ? editing?.teamRevision : editing?.revision;
+    const revision = shared ? editing?.boardVersion : editing?.revision;
     editBoardItem({
       heading:board + (editing ? ' · Edit item' : ' · New item'),
       audience:shared ? 'Visible to the team' : 'Private',
       submit:shared ? (editing ? 'Review changes…' : 'Review & publish…') : 'Save',
       title, showTitle:shared, revision,
-      versions:shared && editing ? {
+      versions:editing ? {
+        number:editing.boardVersion, open:openHistory,
+        confirmRestore:shared ? null : number => confirm('Restore v' + number + ' as v' +
+          (editing.boardVersion + 1) + ' on My board? All versions will remain available.'),
         read:query => saveNote({...query, id:editing.id}),
-        url:number => {
+        url:shared ? number => {
           const href = new URL(boards.dataset.team);
           href.pathname += '/' + editing.teamEntry;
           href.search = '?revision=' + number;
           return href.href;
-        }
+        } : null
       } : null,
       content:editing?.titleAdded ? text.slice(title.length + 2) : text,
       draftKey:[boards.dataset.user, id, editing?.id || source?.id || 'new', revision].join(':'),
       preview:async value => (await saveNote({action:'preview', text:value})).html,
       save:(draft, status) => shared ? reviewOnTeam(draft, editing, source, parts, status) :
-        saveNote({text:draft.content, id:editing?.id, revision}),
+        saveNote(draft.restore ?
+          {action:'restore', confirmed:true, number:draft.restore, id:editing.id, revision} :
+          {text:draft.content, id:editing?.id, revision}),
       saved:result => {
         if (shared) {
           const href = new URL(boards.dataset.team);
@@ -707,6 +712,7 @@
         const target = address(result.id, '', [id], false, {pins:new Set()});
         if (target === location.pathname + location.search) restore();
         else navigate(target);
+        if (result.version) boardResult('Saved to My board · v' + result.version);
       }
     });
   }
@@ -985,7 +991,9 @@
     if (row.session === '_myboard' || row.teamTitle != null) {
       const edit = node('button', 'Edit');
       edit.onclick = () => compose(row.session, row.text, row);
-      top.append(edit);
+      const versions = node('button', 'History · v' + row.boardVersion, 'board-link');
+      versions.onclick = () => compose(row.session, row.text, row, null, null, true);
+      top.append(edit, versions);
     }
     if (row.origin) {
         const original = node('button', 'Source');

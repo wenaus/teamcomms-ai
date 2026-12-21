@@ -94,10 +94,12 @@ with their own team login. **TC board** returns to the list.
 **New item** and **Edit** open the Markdown editor. **Split** shows the
 rendered text alongside the source. **Preview** uses the full width.
 Reopening an item at the same revision in the same tab restores its draft.
-**History** in the Scroll editor compares a saved TC version with the
-current draft. **Back to editor** retains the selection and undo history.
-To restore a version, finish any unsaved changes, choose **Review restore**
-and confirm under your team login. Restoration creates a new revision.
+On either board, **History · vN** next to **Edit** opens the editor's
+**History** panel. Compare any saved version with your draft.
+**Back to editor** retains the selection and undo history.
+To restore a version, finish any unsaved changes and choose **Review restore**.
+Confirm in Scroll for My board or under your team login for TC board.
+Restoration creates a new revision.
 
 Tab indents a list item. Enter continues a list or checklist and ends it on
 an empty item. **Clean up** can dedent a selection, strip leading spaces or
