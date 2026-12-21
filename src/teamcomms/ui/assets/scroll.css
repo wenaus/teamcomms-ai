@@ -235,10 +235,11 @@ mark { color: #ffdb92; background: #55412d }
 #board-error:empty { display: none }
 #board-summary, #board-summary section { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
 #board-summary { margin: 8px 0 3px; gap: 24px; color: var(--muted); font-size: 13px }
-#board-summary a { font-size: 16px; font-weight: 650; color: #fff; text-decoration: none }
+#board-summary a:not(.new-note) { font-size: 16px; font-weight: 650; color: #fff; text-decoration: none }
 #board-summary a:hover { text-decoration: underline }
 .new-note, #board-result { background: #1d382f; border: 1px solid #528c74; color: var(--mint) }
-.new-note:hover { border-color: var(--mint) }
+a.new-note { font: inherit; border-radius: 4px; padding: 3px 8px; min-height: 26px }
+.new-note:hover { border-color: var(--mint); text-decoration: none }
 #board-result { position: fixed; left: 50%; transform: translate(-50%, -50%); z-index: 110;
   padding: 4px 12px; border-radius: 5px; box-shadow: 0 3px 10px #0008; font-size: 12px }
 #board-result button { font-size: 12px; margin-left: 8px }

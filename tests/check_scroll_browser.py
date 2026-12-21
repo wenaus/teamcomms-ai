@@ -458,6 +458,8 @@ def check():
                           revision=1, speaker='A', text='Shared item', href='https://tc.test/entries/x',
                           boardUrl='https://tc.test/entries/x?board=tc', canDelete=False))
         page.goto('https://scroll.test/scroll?session=_tcboard&turn=shared')
+        expect(page.locator('a.new-note')).to_have_attribute('href', 'https://tc.test/board')
+        expect(page.locator('a.new-note')).to_have_attribute('target', '_blank')
         page.click('#turn-shared .copy_link')
         assert page.evaluate('navigator.clipboard.readText()') == board[0]['boardUrl']
         page.click('#turn-shared .board-action')

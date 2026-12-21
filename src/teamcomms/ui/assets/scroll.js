@@ -498,8 +498,15 @@
         e.preventDefault();
         navigate(boardPath(id));
       };
-      const add = node('button', 'New item', 'new-note');
-      add.onclick = () => compose(id);
+      // For a new team item, sign in before typing. There is no local
+      // draft to transfer and only the team editor can publish it.
+      const team = id === '_tcboard';
+      const add = node(team ? 'a' : 'button', 'New item', 'new-note');
+      if (team) {
+        add.href = teamEditor().href;
+        add.target = '_blank';
+        add.rel = 'noopener noreferrer';
+      } else add.onclick = () => compose(id);
       section.append(title, add);
       if (s.count != null) section.append(node('span', s.count + (s.count === 1 ? ' entry' : ' entries')));
       if (s.lastEntry) {
@@ -622,20 +629,27 @@
     if (!response.ok) throw Error(result.error || 'Could not save this item.');
     return result;
   }
+  function teamEditor() {
+    const url = new URL(boards.dataset.team);
+    if (url.pathname.endsWith('/entries')) {
+      url.searchParams.set('board', 'tc');
+      url.searchParams.set('new', '1');
+    }
+    return url;
+  }
   function compose(id, text = '', editing = null, source, parts) {
     const shared = id === '_tcboard';
-    const manual = shared && boards.dataset.team.endsWith('/entries');
     const dialog = $('board-editor');
     $('board-heading').textContent = names.get(id).name;
-    $('board-help').textContent = manual ?
-      'Copy the text, then choose New in TeamComms. Paste, add the tag scroll-board and save to share with the team.' : shared ?
-      'Review before sharing. If sign-in opens an empty draft, return here and try again.' : 'Markdown';
-    if (shared && source) $('board-help').textContent += ' A random reference links the saved copy back to this turn. The source link stays private.';
+    $('board-help').textContent = shared ? 'Only the text below will be shared.' : 'Markdown';
     $('board-error').textContent = '';
     $('board-text').value = text;
     const save = $('board-save');
-    save.textContent = manual ? 'Copy and open Entries' : shared ? 'Continue to TeamComms' : 'Save';
-    $('board-cancel').onclick = () => dialog.close();
+    const cancel = $('board-cancel');
+    cancel.textContent = 'Cancel';
+    save.textContent = shared ? 'Open team editor' : 'Save';
+    cancel.onclick = () => dialog.close();
+    let reference;
     dialog.onclose = () => { $('board-text').value = ''; };
     $('board-form').onsubmit = async e => {
       e.preventDefault();
@@ -643,21 +657,21 @@
       if (!value.trim()) return;
       save.disabled = true;
       try {
-        if (manual) {
-          const reference = crypto.randomUUID();
-          const copy = source ? value + '\n\n<!-- scroll-ref:' + reference + ' -->' : value;
-          await navigator.clipboard.writeText(copy);
-          window.open(boards.dataset.team, '_blank', 'noopener,noreferrer');
-          if (source) await saveNote({teamDraft:true, reference, origin:source.id, parts:parts.map(p => p.id)});
-          boardResult('Copied. Add the tag scroll-board in Entries.');
-        } else if (shared) {
-          const url = new URL(boards.dataset.team);
-          const reference = crypto.randomUUID();
+        if (shared) {
+          const url = teamEditor();
           const draft = new URLSearchParams({draft:value});
-          if (source) draft.set('ref', reference);
+          const token = reference || crypto.randomUUID();
+          if (source) draft.set('ref', token);
           url.hash = draft.toString();
           window.open(url.href, '_blank', 'noopener,noreferrer');
-          if (source) await saveNote({teamDraft:true, reference, origin:source.id, parts:parts.map(p => p.id)});
+          // Opening a tab is not a receipt. Keep the edited text until the
+          // user closes this dialog, even across a sign-in or blocked popup.
+          cancel.textContent = 'Close';
+          if (source && !reference) {
+            await saveNote({teamDraft:true, reference:token, origin:source.id, parts:parts.map(p => p.id)});
+            reference = token;
+          }
+          return;
         } else {
           const result = await saveNote({text:value, id:editing?.id, revision:editing?.revision});
           const target = address(result.id, '', [id], false, {pins:new Set()});
