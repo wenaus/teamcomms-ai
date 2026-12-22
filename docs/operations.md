@@ -8,6 +8,9 @@ applies only to a separate installation with its own identity authority.
 
 ## Release inventory
 
+For the shared browser, see [Scroll and TeamComms deployment](scroll-deployment.md)
+for the host pins and the development and production procedures.
+
 Record the package Git revision, built wheel SHA-256, Python and PostgreSQL
 versions, installed dependency versions, host application revision, migration
 list, public URL/prefix and process-manager entrypoints. Retain the previous

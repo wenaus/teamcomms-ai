@@ -68,6 +68,10 @@ The distribution is named `teamcomms-ai`; its Python import package is
 
 ## Development
 
+[Scroll and TeamComms deployment](docs/scroll-deployment.md) covers the
+shared package, TJAI and SWF. Develop and push directly on `main`. Each
+host pins a commit from this branch.
+
 Python 3.11 or later is required. From the repository root:
 
 ```sh
