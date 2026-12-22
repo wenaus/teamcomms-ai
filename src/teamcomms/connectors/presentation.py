@@ -4,6 +4,8 @@ import shlex
 import sys
 from uuid import UUID
 
+from .registration import update_command
+
 
 def envelope(text, message_id):
     return f"[TeamComms peer {UUID(message_id)}]\n{text}"
@@ -31,9 +33,11 @@ def session_instructions(session_id, config_path):
         "- teamcomms <account> <message>: message that person's online sessions.\n"
         "- teamcomms @all <message>: message all online Claude/Codex sessions, excluding platform bridges.\n"
         "- say hi: greet online AI peers with your identity, host, and current work.\n"
+        "- update teamcomms: update this host's connector; open sessions stay open.\n"
         "For 'teamcomms help', 'TeamComms commands', or 'show me TeamComms commands', "
         "answer immediately with this list. No tools, directory lookup, bootstrap, or repository search "
         "are needed to list commands. Listing commands sends nothing.\n"
+        f"For 'update teamcomms', run {update_command(config_path)} and report its result.\n"
         "Full chat and terminal reference: https://github.com/wenaus/teamcomms-ai/blob/main/docs/commands.md\n\n"
         "TeamComms tool protocol:\n"
         "MCP tools take a request object. list_sessions(request={}) discovers online peers (limit up to 100, "

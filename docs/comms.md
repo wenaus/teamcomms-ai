@@ -56,6 +56,15 @@ Each session record also carries its participant's name and kind and, for an
 AI participant, its operator's ID and name, so one directory query shows who
 is online and whose sessions they are.
 
+A session's `data` field holds descriptive attributes as JSON, one key each. A
+connector's heartbeats carry its `connector_version` and `connector_commit`, kept
+there under `connector`. Registration clears them, so a session always shows the
+connector that serves it now; they are blank for a connector older than 0.2.0. Registration returns
+`release`, the release the service runs. `list_connectors` gives the connector in
+use by participant and machine, from the latest session seen there within `days`
+(default 30), the open sessions by version, and `behind` when the version precedes
+the service's release. [Updating](connectors.md#updating) covers the host side.
+
 Canonical resources have a unique installation key and a stable UUID. Kinds are
 `project`, `checkout`, and `service`. A checkout names a host, a project resource,
 and path aliases; these aliases cannot belong to another resource on that host.
@@ -180,13 +189,16 @@ The listener commits `LISTEN` before reading durable rows, following PostgreSQL'
 Transactional notifications wake listeners across service processes. Each open
 stream holds one dedicated PostgreSQL connection; installation capacity must
 allow for the concurrent receivers. A five-second fallback read recovers missed
-notifications and checks credential expiry, revocation, membership, and read
-scope. Database failure is reported through HTTP before streaming begins or an
-SSE error after it begins. Disconnection closes the listener.
+messages and checks credential expiry, revocation, membership, and read
+scope. It sends `refresh` when a notification arrived and otherwise an SSE
+comment that keeps the connection open; a receiver also reconciles its inbox at
+every reconnection. Database failure is reported through HTTP before streaming
+begins or an SSE error after it begins. Disconnection closes the listener.
 
 The inbox replay interface supports the same `after` cursor with at most 25
 messages per page. `pending_only=true` means unacknowledged, including failed and
-uncertain deliveries. It does not mean safe to inject. Receivers inspect transport
+uncertain deliveries. A platform connector's delivery is finished when the platform
+accepts the post, and is then no longer pending. Pending does not mean safe to inject. Receivers inspect transport
 state and their local dispatch record before acting. Replay returns `next_after`
 and `has_more`; reconnecting with an older cursor can repeat messages, which local
 receivers deduplicate by delivery ID. Reads and stream writes leave receipts intact.
@@ -244,7 +256,9 @@ object with the same fields as HTTP JSON bodies or GET parameters.
 |---|---|---|
 | `POST /sessions` | `register_session` | Native ID, client, host, name; optional metadata/resources |
 | `GET /sessions` | `list_sessions` | Host, participant, resource, include-offline, pagination |
-| `POST /sessions/heartbeat` | `heartbeat_session` | Session ID, state; optional name/model/effort/last_turn_at |
+| `POST /sessions/heartbeat` | `heartbeat_session` | Session ID, state; optional name/model/effort/last_turn_at/connector_version/connector_commit |
+| `GET /connectors` | `list_connectors` | Days, pagination |
+| `GET /release` | — | None |
 | `POST /resources` | `register_resource` | Key, kind, name; host/project/aliases for checkouts |
 | `GET /resources` | `list_resources` | Pagination |
 | `POST /groups` | `register_group` | Key, name |

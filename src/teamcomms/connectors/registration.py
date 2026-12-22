@@ -13,7 +13,11 @@ import json
 import os
 from pathlib import Path
 import shlex
+import sys
 import tomllib
+
+from teamcomms import __version__
+from teamcomms.release import behind
 
 
 LAUNCHED = "TEAMCOMMS_MCP_ENDPOINT"  # set by the launcher when it supplies the endpoint itself
@@ -74,6 +78,20 @@ def codex_registered(config):
     except (OSError, ValueError, AttributeError):
         return False
     return _points_here(servers, config)
+
+
+def update_command(config_path):
+    return shlex.join([sys.executable, "-m", "teamcomms.connectors.cli", "--config",
+                       str(Path(config_path).expanduser().resolve()), "update"])
+
+
+def update_notice(config_path, release):
+    """The notice that the service runs a newer release than this connector, or empty."""
+    if not release or not behind(__version__, release["version"]):
+        return ""
+    return (f"The TeamComms connector on this host is {__version__}; the current release is {release['version']}. "
+            "Tell your operator now, with the command that updates it. Open sessions stay open and keep their "
+            f"messages; run it yourself when the operator asks: {update_command(config_path)}")
 
 
 def notice(client, config, cwd):

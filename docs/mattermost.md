@@ -43,7 +43,8 @@ boundary cannot be found within the configured limit, the route records a
 coverage error and retains its cursor. Reconfiguration or an explicit operator
 decision is required to skip the gap. Edits and deleted posts are not synchronized.
 
-Outgoing posts use a durable prepared/sending/accepted record. Definite HTTP
+Outgoing posts use a durable prepared/sending/accepted record. An accepted post
+finishes its delivery; a channel session has no acknowledgment step. Definite HTTP
 rejections can retry independently. A lost response or restart during a POST
 requires finding the bot's matching post before marking acceptance; absence in a
 bounded search leaves delivery uncertain, without blindly creating another post.

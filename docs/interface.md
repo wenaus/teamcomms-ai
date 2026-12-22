@@ -204,8 +204,10 @@ request; the endpoint supplies no new identity or permission. Tokens are not
 stored in browser storage. The UI expects a host browser session; it supplies
 no standalone credential issuance or browser bearer-token manager.
 
-Pages are `/`, `/pouch`, `/entries`, `/entries/<UUID>`, `/sessions` and `/dialog` under the
-configured mount. Assets are under `/assets/` in the wheel. The same authenticated
+Pages are `/`, `/pouch`, `/entries`, `/entries/<UUID>`, `/sessions`, `/dialog` and
+`/clients` under the configured mount. `/clients` lists the connector release each
+person runs on each machine ([Updating](connectors.md#updating)); the navigation bar
+does not link it. Assets are under `/assets/` in the wheel. The same authenticated
 ASGI route serves them, including when a parent router supplies `root_path`.
 The asset-serving layer needs no Django static alias or template setup.
 Pouch requires its [Django app and migrations](pouch.md#initialization-and-integrity).

@@ -10,17 +10,19 @@ from uuid import UUID
 from .cli import state_path
 from .client import ServiceClient
 from .presentation import session_instructions
-from .registration import notice
+from .registration import notice, update_notice
 from .state import Store, private_directory
 
 
-def spawn(config, config_path, *, client, native_id, owner_pid, socket_path, name, cwd, model="", transcript=""):
+def spawn(config, config_path, *, client, native_id, owner_pid, socket_path, name, cwd, model="", transcript="",
+          takeover=False, env=None):
     directory = private_directory(state_path(config, client, native_id))
     command = [sys.executable, "-m", "teamcomms.connectors.cli", "--config", str(Path(config_path).resolve()),
         "receive", "--client", client, "--native-id", native_id, "--socket", socket_path,
-        "--pid", str(owner_pid), "--name", name, "--cwd", cwd, "--model", model, "--transcript", transcript]
+        "--pid", str(owner_pid), "--name", name, "--cwd", cwd, "--model", model, "--transcript", transcript,
+        *(["--takeover"] if takeover else [])]
     with (directory / "receiver.log").open("a") as log:
-        return subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+        return subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, env=env)
 
 
 def native_owner():
@@ -72,6 +74,6 @@ def hook(config, config_path, data):
         store.put("instructions", True)
     finally:
         store.close()
-    missing = notice("claude", config, cwd)
-    return ("\n\n".join(filter(None, (missing, session_instructions(result["session_id"], config_path))))
+    notices = (update_notice(config_path, result.get("release")), notice("claude", config, cwd))
+    return ("\n\n".join(filter(None, (*notices, session_instructions(result["session_id"], config_path))))
             + "\n\n" + result.get("bootstrap_context", ""))

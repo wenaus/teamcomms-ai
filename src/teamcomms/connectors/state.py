@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sqlite3
 import stat
+import time
 
 
 def private_directory(path):
@@ -19,11 +20,20 @@ def private_directory(path):
 
 
 @contextmanager
-def session_lock(directory):
+def session_lock(directory, wait=0):
+    """Hold the directory's single lock; `wait` allows its present holder that many seconds to finish."""
     directory = private_directory(directory)
     fd = os.open(directory / "receiver.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    deadline = time.monotonic() + wait
     with os.fdopen(fd, "w") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(.2)
         yield
 
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "teamcomms-ai"
-version = "0.1.0.dev0"
+dynamic = ["version"]
 description = "Distributed collaboration for humans, AI sessions, and systems"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -38,6 +38,9 @@ testpaths = ["tests"]
 [project.urls]
 Repository = "https://github.com/wenaus/teamcomms-ai"
 Design = "https://github.com/wenaus/teamcomms-ai/blob/main/docs/design.md"
+
+[tool.setuptools.dynamic]
+version = {attr = "teamcomms.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]

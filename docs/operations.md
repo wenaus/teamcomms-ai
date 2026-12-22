@@ -11,9 +11,15 @@ applies only to a separate installation with its own identity authority.
 Record the package Git revision, built wheel SHA-256, Python and PostgreSQL
 versions, installed dependency versions, host application revision, migration
 list, public URL/prefix and process-manager entrypoints. Retain the previous
-wheel/environment and host release until recovery acceptance finishes. The
-development version `0.1.0.dev0` alone cannot distinguish package revisions.
-An upgrade between these revisions requires explicit reinstall or a fresh venv.
+wheel/environment and host release until recovery acceptance finishes. Service
+revisions between releases share a version, so the version alone does not identify
+the revision; an upgrade between them requires explicit reinstall or a fresh venv.
+
+`scripts/release.py MAJOR.MINOR.PATCH` sets the version, commits, tags and pushes a
+release from `main`. A change under `src/teamcomms/connectors` reaches users only
+through a release. Connectors compare themselves with the release the service runs,
+so a release is announced to them when the service is deployed from it. A change to
+the service alone needs no release and asks nothing of connector users.
 
 Keep private configuration outside checkouts and release trees: database access,
 host authentication configuration, connector token paths, native session IDs,

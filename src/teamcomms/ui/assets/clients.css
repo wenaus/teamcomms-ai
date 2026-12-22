@@ -1,0 +1,1 @@
+#clients{border-collapse:collapse;background:var(--panel)} #clients th,#clients td{text-align:left;padding:7px 16px 7px 10px;border-bottom:1px solid var(--line);vertical-align:top} #clients th{color:var(--muted);font-weight:600;font-size:13px} #clients .behind{color:var(--danger);font-weight:600} #clients code{color:var(--muted);font-size:12px}

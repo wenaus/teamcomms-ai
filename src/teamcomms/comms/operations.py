@@ -140,7 +140,9 @@ def get_messages(actor, query):
         raise AccessError("Cursor is ahead of this session's mailbox", 400)
     rows = Delivery.objects.filter(session=row, sequence__gt=query.after).select_related("message").order_by("sequence")
     if query.pending_only:
-        rows = rows.filter(acknowledged_at__isnull=True)
+        # A platform connector has no reader: its delivery is finished once the platform accepts the post.
+        rows = rows.filter(acknowledged_at__isnull=True).exclude(
+            state="accepted", session__membership__participant__kind="connector")
     page = list(rows[:query.limit + 1])
     selected = page[:query.limit]
     return {"messages": [{**delivery_record(d), "message": message_record(d.message)} for d in selected],

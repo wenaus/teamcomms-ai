@@ -3,7 +3,7 @@
 from starlette.routing import Route
 from teamcomms.service.dispatch import invoke
 from . import directory, history, operations
-from .schemas import (Acknowledge, DeliveryHistory, Heartbeat, Inbox, MessageQuery, NewGroup,
+from .schemas import (Acknowledge, Connectors, DeliveryHistory, Heartbeat, Inbox, MessageQuery, NewGroup,
                       NewResource, Page, RegisterSession, Report, SendMessage, Sessions, Subscribe, NotifyLLM,
                       MessageHistory)
 from .stream import stream_messages
@@ -24,6 +24,11 @@ def register(mcp, endpoint):
     async def list_sessions(request: Sessions) -> dict:
         """Discover bounded team sessions with host, participant, and resource filters."""
         return await invoke(directory.list_sessions, request)
+
+    @mcp.tool()
+    async def list_connectors(request: Connectors) -> dict:
+        """List the connector release each person runs on each machine, and whether it is behind."""
+        return await invoke(directory.list_connectors, request)
 
     @mcp.tool()
     async def register_resource(request: NewResource) -> dict:
@@ -93,6 +98,8 @@ def register(mcp, endpoint):
     contracts = [
         ("/sessions", {"GET": (directory.list_sessions, Sessions), "POST": (directory.register_session, RegisterSession)}),
         ("/sessions/heartbeat", {"POST": (directory.heartbeat_session, Heartbeat)}),
+        ("/connectors", {"GET": (directory.list_connectors, Connectors)}),
+        ("/release", {"GET": (directory.current_release, None)}),
         ("/resources", {"GET": (directory.list_resources, Page), "POST": (directory.register_resource, NewResource)}),
         ("/groups", {"GET": (directory.list_groups, Page), "POST": (directory.register_group, NewGroup)}),
         ("/subscriptions", {"POST": (directory.subscribe, Subscribe)}),

@@ -2,9 +2,11 @@
 
 from datetime import timedelta
 from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import Count, F, Func, JSONField, Q, Value
+from django.db.models.fields.json import KT
 from django.utils import timezone
 
+from teamcomms.release import behind, release
 from teamcomms.service.access import AccessError
 from .models import Group, Resource, Session, Subscription
 
@@ -50,6 +52,17 @@ def online(rows):
     return rows.filter(membership__active=True, last_seen__gte=now - timedelta(seconds=FRESH_SECONDS)).exclude(state="offline").exclude(dormant(now))
 
 
+def merged(values):
+    """The session's data with these keys set, merged by the database so that other keys keep their values."""
+    return Func(F("data"), Value(values, output_field=JSONField()), template="(%(expressions)s)", arg_joiner=" || ",
+                output_field=JSONField())
+
+
+def connector(row):
+    reported = row.data.get("connector", {})
+    return {"connector_version": reported.get("version", ""), "connector_commit": reported.get("commit", "")}
+
+
 def session_record(row):
     person = row.membership.participant
     operator = person.operator
@@ -60,6 +73,7 @@ def session_record(row):
         "operator_id": str(operator.id) if operator else None,
         "operator_name": operator.name if operator else None,
         **{k: getattr(row, k) for k in ("native_id", "client", "host", "name", "workspace", "model", "effort", "capabilities", "delivery_mode", "state")},
+        **connector(row),
         "last_seen": row.last_seen.isoformat(),
         "last_active_at": row.last_active_at.isoformat(),
         "dormant": asleep,
@@ -93,14 +107,20 @@ def register_session(actor, request):
     now = timezone.now()
     row, _ = Session.objects.update_or_create(membership_id=actor.membership_id, **identity,
         defaults={**values, "last_seen": now, "last_active_at": now})
+    # A connector that reports its release does so in the heartbeat that follows, so a session
+    # taken over by an older connector does not keep the release of the previous one.
+    if row.data.pop("connector", None) is not None:
+        row.save(update_fields=["data"])
     row.resources.set(resources)
-    return session_record(row)
+    return {**session_record(row), "release": release()}
 
 
 def heartbeat_session(actor, request):
     actor.require("sessions:write")
     row = own_session(actor, request.session_id)
-    changes = request.model_dump(exclude_none=True, exclude={"session_id", "last_turn_at"})
+    changes = request.model_dump(exclude_none=True, exclude={"session_id", "last_turn_at", "connector_version", "connector_commit"})
+    if request.connector_version is not None:
+        changes["data"] = merged({"connector": {"version": request.connector_version, "commit": request.connector_commit or ""}})
     now = timezone.now()
     used = [row.last_active_at]
     if request.state == "active":
@@ -124,6 +144,39 @@ def list_sessions(actor, query):
     if query.resource_id:
         rows = rows.filter(resources=query.resource_id)
     return page(rows, query, "sessions", session_record)
+
+
+def current_release(actor):
+    """The release this service runs, which is the release its connectors should run."""
+    return release()
+
+
+def list_connectors(actor, query):
+    """The connector release each participant runs on each machine, from its latest session there."""
+    actor.require("directory:read")
+    now = timezone.now()
+    # A session registered through the tools alone has no connector.
+    connected = sessions(actor).exclude(delivery_mode="pull")
+    # A dormant session's receiver still reports, so it counts as open here.
+    running = {}
+    for row in (connected.filter(last_seen__gte=now - timedelta(seconds=FRESH_SECONDS)).exclude(state="offline")
+                .values("membership_id", "host", version=KT("data__connector__version"))
+                .annotate(sessions=Count("id")).order_by("version")):
+        running.setdefault((row["membership_id"], row["host"]), []).append(
+            {"version": row["version"] or "", "sessions": row["sessions"]})
+    latest = (connected.filter(last_seen__gte=now - timedelta(days=query.days))
+              .select_related("membership__participant__operator")
+              .order_by("membership_id", "host", "-last_seen").distinct("membership_id", "host"))
+
+    def record(row):
+        person = row.membership.participant
+        return {"participant_name": person.name, "participant_kind": person.kind,
+            "operator_name": person.operator.name if person.operator else None,
+            "host": row.host, "client": row.client, **connector(row),
+            "behind": behind(connector(row)["connector_version"], release()["version"]),
+            "open": running.get((row.membership_id, row.host), []), "last_seen": row.last_seen.isoformat()}
+
+    return {**page(latest, query, "connectors", record), "release": release()}
 
 
 def page(rows, query, name, record):
