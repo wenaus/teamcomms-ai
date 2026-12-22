@@ -86,12 +86,16 @@ async def stream_messages(request):
                     yield event("reconnect", {"after": query.after})
                     break
                 if not page["has_more"]:
+                    changed = False
                     async with aclosing(listener.notifies(timeout=min(RECHECK_SECONDS, remaining), stop_after=1)) as notices:
                         async for _ in notices:
+                            changed = True
                             break
-                    # Includes receipt/retry changes to older deliveries; clients reconcile
-                    # their durable pending queue without resetting the publication cursor.
-                    yield event("refresh", {"session_id": str(query.session_id)})
+                    # A notice can be a receipt/retry change to an older delivery; clients reconcile
+                    # their durable pending queue without resetting the publication cursor. A timed
+                    # recheck sends only an SSE comment, which clients ignore: it keeps the connection
+                    # open through proxies, where a refresh would cost each client a full inbox read.
+                    yield event("refresh", {"session_id": str(query.session_id)}) if changed else ": keep-alive\n\n"
                 page = await read_page(authentication, query)
         except AccessError as error:
             yield event("error", {"error": str(error), "status": error.status})

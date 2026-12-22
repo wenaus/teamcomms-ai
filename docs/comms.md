@@ -180,13 +180,16 @@ The listener commits `LISTEN` before reading durable rows, following PostgreSQL'
 Transactional notifications wake listeners across service processes. Each open
 stream holds one dedicated PostgreSQL connection; installation capacity must
 allow for the concurrent receivers. A five-second fallback read recovers missed
-notifications and checks credential expiry, revocation, membership, and read
-scope. Database failure is reported through HTTP before streaming begins or an
-SSE error after it begins. Disconnection closes the listener.
+messages and checks credential expiry, revocation, membership, and read
+scope. It sends `refresh` when a notification arrived and otherwise an SSE
+comment that keeps the connection open; a receiver also reconciles its inbox at
+every reconnection. Database failure is reported through HTTP before streaming
+begins or an SSE error after it begins. Disconnection closes the listener.
 
 The inbox replay interface supports the same `after` cursor with at most 25
 messages per page. `pending_only=true` means unacknowledged, including failed and
-uncertain deliveries. It does not mean safe to inject. Receivers inspect transport
+uncertain deliveries. A platform connector's delivery is finished when the platform
+accepts the post, and is then no longer pending. Pending does not mean safe to inject. Receivers inspect transport
 state and their local dispatch record before acting. Replay returns `next_after`
 and `has_more`; reconnecting with an older cursor can repeat messages, which local
 receivers deduplicate by delivery ID. Reads and stream writes leave receipts intact.
