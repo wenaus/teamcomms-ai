@@ -8,17 +8,19 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
-from starlette.responses import HTMLResponse, JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from teamcomms.entries.operations import read_entry
 from teamcomms.entries.schemas import ReadEntry
-from teamcomms.service.access import AccessError, current_principal
+from teamcomms.service.access import AccessError, current_authentication, current_principal
+from teamcomms.service.operations import whoami
 from teamcomms.service.dispatch import invoke
 from .rendering import render_body
-from . import scroll
+from . import scroll, shell
+from teamcomms.dialog import personal
 
 ROOT = Path(__file__).parent
 SECURITY_HEADERS = {
@@ -49,30 +51,72 @@ def routes(browser_csrf_url=None):
                 or any(p in {'.', '..'} for p in browser_csrf_url.split('/'))):
             raise ValueError('browser_csrf_url must be a same-origin absolute path')
 
+    def headers(private):
+        if not private:
+            return SECURITY_HEADERS
+        return {**SECURITY_HEADERS, 'Content-Security-Policy':
+                SECURITY_HEADERS['Content-Security-Policy'].replace("img-src 'self' https: data:", "img-src data:")}
+
     async def page(request):
         try:
             path = request.url.path.removeprefix(request.scope.get('root_path', ''))
-            current_principal.get().require('capcom:read' if path == '/capcom' or path.startswith('/capcom/') else 'inflight:read' if path == '/inflight' or path.startswith('/inflight/') else 'entries:read')
+            actor = current_principal.get()
+            if path == '/' and not request.query_params.get('guide') and 'dialog:read' in actor.scopes:
+                return await dialog_scroll(request)
+            scope = {'capcom': 'capcom:read', 'inflight': 'inflight:read', 'dialog': 'dialog:read',
+                     'people': 'directory:read', 'sessions': 'directory:read'}.get(path.strip('/').split('/')[0], 'entries:read')
+            if path.startswith('/my-board') or path == '/recording':
+                if not personal.interactive(actor):
+                    raise AccessError('Open this page in your signed-in human account')
+                if path == '/recording':
+                    actor.require('dialog:read')
+            else:
+                actor.require(scope)
+            prefix = request.scope.get('root_path', '').rstrip('/')
+            settings = {'prefix': prefix, 'csrf_url': browser_csrf_url}
+            if current_authentication.get(None) is not None:
+                settings['identity'] = await invoke(whoami)
+            config = escape(json.dumps(settings), quote=True)
+            return HTMLResponse(shell.page(prefix, path, request.query_params, config), headers=headers(path.startswith('/my-board')))
         except AccessError as error:
             return JSONResponse({'error': str(error)}, status_code=error.status)
-        prefix = request.scope.get('root_path', '').rstrip('/')
-        config = escape(json.dumps({'prefix': prefix, 'csrf_url': browser_csrf_url}), quote=True)
-        html = (ROOT / 'index.html').read_text().replace('__CONFIG__', config)
-        guide = (ROOT / 'notify-llm.html').read_text() if path == '/' else ''
-        html = html.replace('__NOTIFY_GUIDE__', guide)
-        html = html.replace('__PREFIX__', escape(prefix, quote=True))
-        return HTMLResponse(html, headers=SECURITY_HEADERS)
+
+    async def scripts(request):
+        name = request.path_params['name']
+        if name not in shell.PACKS:
+            return Response(status_code=404)
+        return Response(shell.script(name), media_type='text/javascript', headers=SECURITY_HEADERS)
 
     async def dialog_scroll(request):
         try:
             actor = current_principal.get()
             actor.require("dialog:read")
             prefix = request.scope.get("root_path", "").rstrip("/")
+            safe = escape(prefix, quote=True)
+            controls = ('<select id="period" aria-label="Sessions to show"><option value="active">Active</option>'
+                        '<option value="week">Past week</option></select>')
+            links = f'<a href="{safe}/dialog">Recent events</a>'
+            head = "<style>" + (ROOT / "assets/menu.css").read_text() + "</style>"
+            if personal.interactive(actor):
+                links += f' <a href="{safe}/recording">Private recording</a>'
+                config = escape(json.dumps({'prefix': prefix, 'csrf_url': browser_csrf_url,
+                                            'user': str(actor.participant_id)}), quote=True)
+                head += f'<meta name="teamcomms-config" content="{config}">'
+                head += shell.board_assets(safe)
             return HTMLResponse(scroll.page(feed=prefix + "/api/scroll", assets=prefix + "/assets",
                                            clients=prefix + "/clients" if actor.role == "admin" else None,
-                                           home=prefix + "/dialog", title="TeamComms"), headers=SECURITY_HEADERS)
+                                           title="TeamComms", tools_html=controls,
+                                           navigation_html=shell.menu(prefix, "Scroll", controls=links),
+                                           head_html=head), headers=headers(personal.enabled()))
         except AccessError as error:
             return JSONResponse({"error": str(error)}, status_code=error.status)
+
+    async def people(request):
+        try:
+            days = request.query_params.get('days', '7')
+            return JSONResponse(await invoke(scroll.people_overview, days), headers=SECURITY_HEADERS)
+        except AccessError as error:
+            return JSONResponse({'error': str(error)}, status_code=error.status)
 
     async def scroll_feed(request):
         try:
@@ -132,8 +176,11 @@ def routes(browser_csrf_url=None):
 
     return [Route('/', page), Route('/entries', page), Route('/entries/{entry_id:uuid}', page), Route('/pouch', page),
             Route('/capcom', page), Route('/capcom/{topic_id:uuid}', page), Route('/inflight', page), Route('/inflight/{entry_id:uuid}', page), Route('/sessions', page), Route('/dialog', page),
+            Route('/my-board', page), Route('/my-board/{note_id:uuid}', page),
+            Route('/recording', page), Route('/people', page), Route('/api/people', people),
             Route('/scroll', dialog_scroll), Route('/api/scroll', scroll_feed),
             Route('/dialog/sharing/{session_id:uuid}', sharing_page),
             Route('/api/entries/render', render, methods=['POST']),
             Route('/api/entries/compare', compare, methods=['POST']),
+            Route('/assets/section-{name}.js', scripts),
             Mount('/assets', StaticFiles(directory=ROOT / 'assets'))]

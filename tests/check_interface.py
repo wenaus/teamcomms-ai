@@ -78,7 +78,7 @@ def check():
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
     base=f'http://127.0.0.1:{port}{PREFIX}'
-    proc=subprocess.Popen([str(ROOT/'.venv/bin/python'),__file__,'--serve',str(port)])
+    proc=subprocess.Popen([sys.executable if not (ROOT/'.venv/bin/python').exists() else str(ROOT/'.venv/bin/python'),__file__,'--serve',str(port)])
     try:
         for _ in range(50):
             try:urllib.request.urlopen(base+'/browser-csrf',timeout=.3);break
@@ -88,6 +88,18 @@ def check():
             browser=p.chromium.launch(headless=True)
             page=browser.new_page(viewport={'width':1440,'height':1100})
             errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
+            page.goto(base+'/entries?query=Shared')
+            expect(page.locator('#tc-menu a',has_text='Pouch')).to_have_count(0)
+            expect(page.locator('#tc-menu a',has_text='Inflight')).to_have_count(0)
+            expect(page.locator('.entry-row')).to_have_count(1)
+            assert page.evaluate('typeof TeamCommsEditor') == 'undefined'
+            page.locator('.entry-row').click()
+            expect(page.locator('#editor-pane')).to_be_visible()
+            page.click('#back-list')
+            expect(page.locator('input[name=query]')).to_have_value('Shared')
+            expect(page.locator('.entry-row[aria-current]')).to_have_count(1)
+            page.click('#new-entry')
+            expect(page.locator('#new-fields')).to_be_visible()
             page.goto(base+'/entries/'+ENTRY)
             page.locator('#editor-pane').wait_for(state='visible');expect(page.locator('#save-state')).to_have_text('Saved')
             value=lambda:page.evaluate("document.querySelector('.CodeMirror').CodeMirror.getValue()")

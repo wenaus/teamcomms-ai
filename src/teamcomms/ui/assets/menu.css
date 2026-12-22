@@ -1,0 +1,12 @@
+#tc-menu { display:flex; align-items:center; flex-wrap:wrap; gap:6px 16px; padding:5px 12px; background:#222;
+  border-bottom:1px solid #333; font:13px/1.55 "SF Mono",Monaco,Menlo,Consolas,monospace; position:sticky; top:0; z-index:100; flex-shrink:0 }
+#tc-menu nav { display:flex; flex-wrap:wrap; gap:4px 16px }
+#tc-menu a { text-decoration:none; color:#b3b3b3; white-space:nowrap }
+#tc-menu .tc-brand { font-weight:700; color:#d8a070; margin-right:8px }
+#tc-menu a[aria-current=page], #tc-menu a:hover { color:#fff; filter:none }
+#tc-menu #identity { font-size:12px; margin-left:auto; color:#bbb }
+#tc-menu label { color:#bbb }
+#tc-menu select { padding:0 3px; color:#ddd; background:#222; border-color:#555; font-size:12px }
+
+#tc-menu nav + a { margin-left:auto; font-size:12px }
+#tc-menu nav + a + a { font-size:12px }

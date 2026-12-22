@@ -281,6 +281,7 @@
       p.set('tag', tag);
     if (topic && ![...sessions].some(s => ['board', 'teamcomms'].includes(names.get(s)?.kind)))
       p.set('topic', topic);
+    if (period?.value === 'week') p.set('period', 'week');
     for (const s of sessions) p.append(pins.has(s) ? 'pin' : 'session', s);
     if (from) p.set('from', from);
     if (any && p.size && (q || save)) p.set('scope', 'any');
@@ -433,6 +434,35 @@
     }));
   }
   const boards = document.querySelector('meta[name="scroll-board"]');
+  const tc = JSON.parse(document.querySelector('meta[name="teamcomms-config"]')?.content || 'null');
+  async function boardAPI(path, data) {
+    const csrf = await fetch(tc.csrf_url, {cache:'no-store', redirect:'error'});
+    if (!csrf.ok) throw Error('Sign in again to save a copy.');
+    const {header_name, token} = await csrf.json();
+    if (!/^X-[A-Za-z0-9-]+$/.test(header_name) || typeof token !== 'string') throw Error('Browser verification failed.');
+    const response = await fetch(tc.prefix + path, {
+      method:'POST', redirect:'error', headers:{'Content-Type':'application/json',[header_name]:token},
+      body:JSON.stringify(data)
+    });
+    const result = await response.json();
+    if (!response.ok || result.error) throw Error(result.error || 'Unable to save copy.');
+    return result;
+  }
+  function copyTurn(text, shared, source) {
+    editBoardItem({
+      heading:shared ? 'Copy to Whiteboard' : 'Save to My board',
+      audience:shared ? 'Visible to the team' : 'Private',
+      submit:shared ? 'Publish to team' : 'Save', content:text,
+      draftKey:[tc.user, source, shared].join(':'),
+      preview:async content => (await boardAPI('/api/entries/render', {content})).html,
+      save:draft => shared ? createBoardItem(boardAPI, draft) :
+        boardAPI('/api/my-board', {action:'create', id:draft.key, title:boardTitle(draft), content:draft.content}),
+      saved:result => {
+        const target = shared ? '/entries/' + result.entry_id + '?board=tc' : '/my-board/' + result.id;
+        boardResult(shared ? 'Published to Whiteboard' : 'Saved to My board', link('Open',tc.prefix + target));
+      }
+    });
+  }
   // Keep the highlight for this visit. Only acknowledge visible items after
   // the reader has had time to see them, even when several streams are pinned.
   const seenThisVisit = new Map();
@@ -545,7 +575,7 @@
   });
   main.addEventListener('scroll', closeBoardMenu);
   window.addEventListener('resize', closeBoardMenu);
-  function boardMenu(button, source, text, parts) {
+  function boardMenu(button, source, text, parts, copyText) {
     const menu = $('board-menu');
     const same = boardOpener === button;
     closeBoardMenu();
@@ -553,7 +583,14 @@
     boardOpener = button;
     button.setAttribute('aria-expanded', 'true');
     menu.replaceChildren();
-    for (const [id, s] of destinations()) {
+    if (tc) {
+      for (const [label, shared] of [['Save to My board…', false], ['Copy to Whiteboard…', true]]) {
+        const action = node('button',label);
+        action.onclick = () => { closeBoardMenu(); copyTurn(text, shared, source.id); };
+        menu.append(action);
+      }
+    }
+    for (const [id, s] of (tc ? [] : destinations())) {
       if (id === source?.session) continue;
       const item = node('button', source ? 'To ' + s.name : s.name);
       item.onclick = async () => {
@@ -580,6 +617,12 @@
       };
       menu.append(item);
     }
+    const clipboard = node('button', 'To clipboard');
+    clipboard.onclick = () => {
+      closeBoardMenu();
+      copyText.click();
+    };
+    menu.prepend(clipboard);
     if (source?.canDelete) {
       const remove = node('button', 'Delete', 'delete-note');
       remove.onclick = async () => {
@@ -802,6 +845,41 @@
     sessionStates = states;
     return changed;
   }
+  let teamMembers;
+  const period = $('period');
+  if (period) period.onchange = () => {
+    const next = address('', '', [], false, {pins:new Set()});
+    // navigate remembers the current selection before pushing its successor.
+    period.value = new URLSearchParams(location.search).get('period') === 'week' ? 'week' : 'active';
+    navigate(next);
+  };
+  function peopleBand(data) {
+    if (!data.people) return;
+    const directory = feed.replace(/\/api\/scroll$/, '/people');
+    $('directory-link').href = directory;
+    $('member-row').hidden = false;
+    $('team-coverage').hidden = true;
+    const signature = JSON.stringify(data.people);
+    if (signature === teamMembers) return;
+    teamMembers = signature;
+    const members = [...data.people].sort((a,b) => (b.latest || 0) - (a.latest || 0));
+    $('members').replaceChildren(...members.map(person => {
+      const button = node('button', person.name);
+      const active = person.sessions.map(s => s.name + ' · ' + s.host);
+      button.classList.toggle('online', !!active.length);
+      button.title = 'View ' + person.name + ' in People · ' + (active.length ? active.join(', ') : 'No online sessions');
+      button.onclick = () => { location.href = directory + '#person-' + person.id; };
+      if (person.turn) {
+        const age = ageLabel(person.latest, 'time');
+        age.dateTime = new Date(person.latest * 1000).toISOString();
+        button.append(' ', age);
+        button.title += '\nLast contribution' + (person.via_ai ? ' via AI' : '');
+      } else {
+        button.title += '\nNo recent dialog';
+      }
+      return button;
+    }));
+  }
   function sessions() {
     searchScope();
     const items = [sessionButton('All', null)];
@@ -812,9 +890,13 @@
       const s = names.get(id) || {name:id,host:''};
       if (s.kind === 'board') continue;
       const team = s.kind === 'teamcomms';
-      const b = sessionButton(team ? 'All' : s.name || id.slice(0, 8), id);
+      let label = s.name || id.slice(0, 8);
+      if (s.listed === false && !selected.has(id)) continue;
+      if (s.owner) label = s.owner + ' · ' + (s.name || s.client);
+      const b = sessionButton(team ? 'All' : label, id);
+      b.classList.toggle('online', !!s.online);
       b.classList.toggle('agent', s.kind === 'agent');
-      b.title = team ? 'All TeamComms' : [s.kind === 'agent' && 'Agent', s.host, id].filter(Boolean).join(' · ');
+      b.title = team ? 'All TeamComms' : [s.kind === 'agent' && 'Agent', s.owner && s.name, s.host, id].filter(Boolean).join(' · ');
       const state = team ? null : sessionStates.get(id);
       const status = {active:'Working', idle:'Idle', unresponsive:'Unresponsive'}[state];
       if (status) {
@@ -953,7 +1035,7 @@
       /^(?:I[’']m )?(?:checking|inspecting|verifying|testing|running|deploying)\b/i.test(text);
   }
   function fold(r) {
-    if (!distilled || query || r.tags?.length || r.id === focus || timeline?.boundary(r.id)) return false;
+    if (!distilled || query || r.tags?.length || r.session === '_messages' || r.id === focus || timeline?.boundary(r.id)) return false;
     // In an explicitly selected TeamComms stream, AI messages are part of the conversation.
     if (selected.has(r.session) && names.get(r.session)?.kind === 'teamcomms') return false;
     if (['user','human','gap'].includes(r.role)) return false;
@@ -1009,10 +1091,11 @@
     const top = node('div', undefined, 'meta');
     const toggle = node('button');
     const name = names.get(row.session);
-    const stream = name?.name || row.client;
+    const stream = name?.owner && /^teamcomms-ai-[0-9a-f]+$/i.test(name.name)
+      ? [name.client, name.host].filter(Boolean).join(' · ') : name?.name || row.client;
     const label = [stream, row.source !== stream && row.source, row.topic].filter(Boolean).join(' · ');
     const meta = node('span', label);
-    meta.title = [name?.host, row.client, row.session].filter(Boolean).join(' · ');
+    meta.title = [name?.owner && name.name, name?.host, row.client, row.session].filter(Boolean).join(' · ');
     if (parts.length > 1) {
       meta.append(' · ' + parts.length + ' turns');
       meta.title += '\nTurn off Distilled for individual turns and links';
@@ -1025,13 +1108,13 @@
     stamp.append(' (', ageLabel(row.time), ')');
     stamp.title = date.toString();
     top.append(toggle);
-    if (boards && (row.canDelete || destinations().some(([id]) => id !== row.session))) {
+    if (tc || (boards && (row.canDelete || destinations().some(([id]) => id !== row.session)))) {
       const menu = node('button', '☰', 'board-action');
       menu.title = row.role === 'note' ? 'Board actions' : 'Add to board';
       menu.setAttribute('aria-label', menu.title);
       menu.setAttribute('aria-controls', 'board-menu');
       menu.setAttribute('aria-expanded', 'false');
-      menu.onclick = () => boardMenu(menu, source, fullText(), parts);
+      menu.onclick = () => boardMenu(menu, source, fullText(), parts, copyText);
       top.append(menu);
     }
     const speaker = node('button', row.speaker);
@@ -1081,8 +1164,9 @@
         () => new URL(source.href, location.href).href));
     }
     const fullText = () => parts.map(part => part.text).join(' · ');
-    top.append(copyButton('copy_text', 'Copy full text including Markdown', () =>
-      row.boardTitle && !row.text.startsWith(row.boardTitle) ? row.boardTitle + '\n\n' + fullText() : fullText()));
+    const copyText = copyButton('copy_text', 'Copy full text including Markdown', () =>
+      row.boardTitle && !row.text.startsWith(row.boardTitle) ? row.boardTitle + '\n\n' + fullText() : fullText());
+    top.append(copyText);
     markdown.set(article, () => {
       const heading = ['**' + row.speaker + '**' + (row.audience ? ' → ' + row.audience : ''),
                        label, day + ' ' + date.getFullYear() + ' ' + clock];
@@ -1095,7 +1179,7 @@
       for (const s of selected) home.append(pinned.has(s) ? 'pin' : 'session', s);
       return address(source.id, '', [source.session], false, {from:home.toString() || 'all', pins:new Set()});
     }
-    if (!isBoard) top.append(copyButton('copy_scrollpoint', 'Copy a link to this point in Scroll with surrounding dialog',
+    if (!isBoard) top.append(copyButton(period ? 'Copy link' : 'copy_scrollpoint', 'Copy a link to this point in the conversation',
       () => new URL(scrollpoint(), location.href).href));
     if (source.href && row.session !== '_myboard' && row.session !== '_tcboard') {
       const entry = link('Entry ↗', source.href);
@@ -1215,10 +1299,22 @@
     const el = anchor && $(anchor.id);
     if (el) main.scrollTop += el.getBoundingClientRect().top - anchor.y;
   }
-  function draw(anchor) {
+  // A selection can outlive a copy by hours. Keep its DOM nodes in place
+  // while appending new turns. Regroup and reconcile on deselection.
+  let regroup = false;
+  function selectingTurns() {
+    const selection = getSelection();
+    return selection && !selection.isCollapsed && selection.rangeCount &&
+      selection.getRangeAt(0).intersectsNode($('turns'));
+  }
+  document.addEventListener('selectionchange', () => {
+    if (regroup && !selectingTurns()) draw(capture());
+  });
+  function draw(anchor, appendFrom = null) {
+    regroup = appendFrom !== null;
     const content = document.createDocumentFragment();
     let gap;
-    for (let i = 0; i < rows.length; i++) {
+    for (let i = appendFrom ?? 0; i < rows.length; i++) {
       const row = rows[i];
       if (!fold(row)) {
         gap = null;
@@ -1257,7 +1353,15 @@
       const n = gap.childElementCount - 1;
       gap.firstChild.textContent = n + ' filtered turn' + (n === 1 ? '' : 's');
     }
-    $('turns').replaceChildren(content);
+    if (regroup) {
+      $('turns').append(content);
+    } else if (period && !rows.length) {
+      const empty = node('section', '', 'empty-dialog');
+      empty.append(node('strong', query ? 'No matching turns' : selected.size ? 'No visible dialog in this session' : 'No recent dialog'));
+      empty.append(node('p', query ? 'Change the search or set days to 0 to search all history.' :
+        'You see shared dialog, messages sent or received by your account and your own private recordings. Being online does not publish a transcript.'));
+      $('turns').replaceChildren(empty);
+    } else $('turns').replaceChildren(content);
     sessions(); artifacts(); status();
     if (follow) tail(); else restorePosition(anchor);
     timeline?.track();
@@ -1269,6 +1373,14 @@
   }
   function feedParams(filter, watching = false) {
     const params = new URLSearchParams();
+    if (period) {
+      params.set('period', period.value);
+      try {
+        const base = feed.replace(/\/api\/scroll$/, '');
+        const days = localStorage.getItem('teamcomms:' + base + ':people-days');
+        if (/^[1-9]\d*$/.test(days)) params.set('people_days',days);
+      } catch {}
+    }
     if (composer?.receipt()) params.set('receipt', composer.receipt());
     if (subject) params.set('topic', subject);
     if (filter) params.set('tag', filter);
@@ -1407,13 +1519,19 @@
       let changed = JSON.stringify(sessionChoices) !== JSON.stringify(choices);
       if (!data.restored && updateSessionStates(data.promptTargets)) changed = true;
       sessionChoices = choices;
+      peopleBand(data);
+      if (period && !(watching && query)) {
+        for (const id of names.keys()) {
+          if (!Object.hasOwn(data.sessions, id)) { names.delete(id); changed = true; }
+        }
+      }
       const prior = latest;
       for (const [id, s] of Object.entries(data.sessions)) {
         if ((!dir || poll) && (!selected.size || selected.has(id))) latest = Math.max(latest, s.latest || 0);
         if (watching && query && s.kind !== 'board') continue;
         const previous = names.get(id);
-        if (dir && previous && previous.latest > s.latest && s.kind !== 'board') continue;
-        if (!previous || previous.latest !== s.latest || previous.count !== s.count || previous.lastEntry !== s.lastEntry || previous.name !== s.name || previous.kind !== s.kind || previous.unread !== s.unread ||
+        if (dir && !period && previous && previous.latest > s.latest && s.kind !== 'board') continue;
+        if (!previous || previous.latest !== s.latest || previous.count !== s.count || previous.lastEntry !== s.lastEntry || previous.name !== s.name || previous.kind !== s.kind || previous.listed !== s.listed || previous.online !== s.online || previous.unread !== s.unread ||
             JSON.stringify(previous.people) !== JSON.stringify(s.people)) changed = true;
         names.set(id, s);
       }
@@ -1432,6 +1550,7 @@
         return;
       }
       const anchor = dir && capture();
+      const previousTail = poll && selectingTurns() ? rows.at(-1)?.id : null;
       const batch = data.restored ? incoming : incoming.map(prepare);
       if (data.sync) {
         for (const r of batch) seen.set(r.id, r);
@@ -1450,9 +1569,10 @@
       } else {
         rows = batch; before = data.before; after = data.after;
       }
-      if (follow && rows.length > 300) { rows = rows.slice(-240); before = true; }
+      const kept = previousTail ? rows.findIndex(row => row.id === previousTail) : -1;
+      if (kept < 0 && follow && rows.length > 300) { rows = rows.slice(-240); before = true; }
       if (!dir && query && !rows.some(r => r.id === match)) match = rows.at(-1)?.id || '';
-      draw(anchor);
+      draw(anchor, kept < 0 ? null : kept + 1);
       if (!dir) {
         if (reading) {
           const el = $('turn-' + reading.turn);
@@ -1501,6 +1621,7 @@
     timeline?.restore(p);
     $('sources').hidden = true;
     subject = topicUI && p.get('topic') || '';
+    if (period) period.value = p.get('period') === 'week' ? 'week' : 'active';
     query = p.get('q') || '';
     match = query ? p.get('match') || '' : '';
     days = searchDays(p);
@@ -1523,6 +1644,7 @@
     $('days').value = days ?? '';
     if (privateConfig) { $('days').required = false; $('days').placeholder = '–'; }
     daysLabel();
+    regroup = false;
     $('turns').replaceChildren();
     sessions(); artifacts();
     status();
@@ -1684,7 +1806,7 @@
   });
   main.addEventListener('scrollend', remember);
   function poll() {
-    if (!document.hidden && !document.querySelector('dialog[open], .board-picker') && !topicUI?.editing() && getSelection().isCollapsed &&
+    if (!document.hidden && !document.querySelector('dialog[open], .board-picker') && !topicUI?.editing() &&
         !$('board-menu').matches(':popover-open')) load('poll');
   }
   document.addEventListener('visibilitychange', poll);

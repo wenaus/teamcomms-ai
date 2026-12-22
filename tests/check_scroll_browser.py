@@ -434,7 +434,7 @@ def check():
         action = page.locator('#turn-tc .board-action')
         expect(page.locator('#turn-tc .meta > button').nth(1)).to_have_text('☰')
         action.click()
-        expect(page.locator('#board-menu button')).to_have_text(['To My board', 'To TC board'])
+        expect(page.locator('#board-menu button')).to_have_text(['To clipboard', 'To My board', 'To TC board'])
         action.click()
         expect(page.locator('#board-menu')).to_be_hidden()
         action.click()
@@ -442,12 +442,12 @@ def check():
         expect(page.locator('#board-menu')).to_be_hidden()
         expect(action).not_to_be_focused()
         action.click()
-        page.locator('#board-menu button').last.click()
+        page.get_by_role('button', name='To TC board', exact=True).click()
         expect(page.locator('#board-text')).to_have_value('Calibration news')
         page.click('#board-cancel')
         assert not board
         action.click()
-        page.locator('#board-menu button').first.click()
+        page.get_by_role('button', name='To My board', exact=True).click()
         expect(page.locator('#turn-tc .board-link')).to_have_text('In My board')
         expect(page.locator('#board-result')).to_be_visible()
         assert page.locator('#board-result').evaluate('''el => {
@@ -518,7 +518,7 @@ def check():
         page.click('#turn-shared .copy_link')
         assert page.evaluate('navigator.clipboard.readText()') == board[0]['boardUrl']
         page.click('#turn-shared .board-action')
-        expect(page.locator('#board-menu button')).to_have_text(['To My board'])
+        expect(page.locator('#board-menu button')).to_have_text(['To clipboard', 'To My board'])
         page.keyboard.press('Escape')
         board.clear()
         page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")

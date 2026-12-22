@@ -54,5 +54,16 @@ def register(mcp, endpoint):
                  ("/bootstrap", {"POST": (operations.session_bootstrap, Bootstrap)}),
                  ("/sharing", {"GET": (sharing.get_dialog_sharing, SharingQuery)}),
                  ("/sharing/notice", {"POST": (sharing.record_sharing_notice, SharingNotice)})]
-    return [Route("/api/dialog" + path, endpoint(contract), methods=list(contract)) for path, contract in contracts] + [
+    from . import personal
+    private = []
+    if personal.enabled():
+        for path, methods in (
+            ('/api/my-board', {'GET': (personal.notes, personal.NoteQuery),
+                               'POST': (personal.change_note, personal.NoteChange)}),
+            ('/api/personal/sessions', {'GET': (personal.choices, None)}),
+            ('/api/personal/choice', {'POST': (personal.choose, personal.Preference)}),
+            ('/api/personal/events', {'POST': (personal.record, personal.Incoming)}),
+        ):
+            private.append(Route(path, endpoint(methods), methods=list(methods)))
+    return private + [Route("/api/dialog" + path, endpoint(contract), methods=list(contract)) for path, contract in contracts] + [
         Route("/api/dialog/sharing/choice", choose, methods=["POST"])]

@@ -1,0 +1,12 @@
+<section id="people-view">
+<div class="filters">
+  <h1>People</h1>
+  <form id="people-window">
+    <label>Activity in the last <input id="people-days" type="number" min="1" step="1" value="7" required aria-label="Days of activity"> <span id="day-unit">days</span></label>
+  </form>
+  <span id="people-status" role="status">Loading…</span>
+  <a href="__PREFIX__/scroll">Back to Scroll</a>
+</div>
+<nav id="member-nav" aria-label="Choose a person" hidden></nav>
+<div id="member-list" aria-live="polite"></div>
+</section>

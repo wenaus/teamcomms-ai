@@ -42,6 +42,9 @@ def sharing_record(session, state):
 
 
 def get_dialog_sharing(actor, request):
+    from . import personal
+    if personal.enabled():
+        return personal.policy(actor, request)
     actor.require("dialog:read")
     session = accessible_session(actor, request.session_id)
     return sharing_record(session, Sharing.objects.filter(session=session).first())
@@ -49,6 +52,9 @@ def get_dialog_sharing(actor, request):
 
 @transaction.atomic
 def record_sharing_notice(actor, request):
+    from .personal import enabled
+    if enabled():
+        raise AccessError("This installation only supports private recording")
     actor.require("dialog:write")
     session = own_session(actor, request.session_id)
     lock(f"tc-dialog-sharing:{session.id}")
@@ -62,6 +68,9 @@ def record_sharing_notice(actor, request):
 
 @transaction.atomic
 def choose_human_sharing(actor, request, *, human_interactive=False):
+    from .personal import enabled
+    if enabled():
+        raise AccessError("This installation only supports private recording")
     actor.require("dialog:write")
     person = Participant.objects.get(pk=actor.participant_id)
     if not human_interactive or person.kind != "human":

@@ -80,7 +80,8 @@ def check():
                 page.locator('#work-actions > summary').click();page.select_option('#work-action','completed');page.fill('#work-reason','Browser acceptance complete');page.fill('#work-evidence','Synthetic browser receipt')
                 page.click('#work-transition');expect(page.locator('#work-summary')).to_contain_text('completed')
                 expect(page.locator('#save')).to_be_disabled()
-                page.select_option('#status-filter','done');page.locator('#search-form button').click();expect(page.locator('#entry-list')).to_contain_text('Browser commissioning')
+                page.click('#back-list')
+                page.select_option('select[name=view]','done');page.locator('#search-form button').click();expect(page.locator('#entry-list')).to_contain_text('Browser commissioning')
                 revision=page.request.get(base+'/api/inflight/read',params={'entry_id':work_id}).json()['revision']
                 page.goto(base+'/inflight/'+work_id+'?revision='+str(revision));expect(page.locator('#save-state')).to_have_text('Saved revision — read only')
                 expect(page.locator('#work-transition')).to_be_disabled()

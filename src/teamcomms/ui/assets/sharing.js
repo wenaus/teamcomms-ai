@@ -27,7 +27,29 @@
   }
   try{
     const identity=await api('/api/whoami');
-    show(await api('/api/dialog/sharing?session_id='+encodeURIComponent(config.session_id)));
+    const first=await api('/api/dialog/sharing?session_id='+encodeURIComponent(config.session_id));
+    if(first.mode==='personal'){
+      const on=!!first.private_since;
+      document.title='Private recording · TeamComms';
+      document.querySelector('h1').textContent='Private recording';
+      $('session').textContent=first.session_name;
+      $('notice').textContent='Only you can read your recorded messages and AI replies in Dialog. No text is published to TeamComms. Recording starts with new turns after the connector sees your choice.';
+      $('status').textContent=on?'Enabled for this session. Stopping preserves earlier private turns.':'Off for this session.';
+      if(identity.kind!=='human') return;
+      $('choices').hidden=false;
+      $('private').hidden=true;
+      const change=$('share');
+      change.textContent=on?'Stop private recording':'Enable private recording';
+      change.onclick=async()=>{
+        change.disabled=true;
+        try{
+          await api('/api/personal/choice',{session_id:config.session_id,record:!on,revision:first.revision});
+          location.reload();
+        }catch(error){$('status').textContent=error.message;change.disabled=false;}
+      };
+      return;
+    }
+    show(first);
     if(identity.kind!=='human'){
       $('authority').textContent='Only this session’s signed-in human operator can choose. An AI or peer cannot answer for them.';
       return;

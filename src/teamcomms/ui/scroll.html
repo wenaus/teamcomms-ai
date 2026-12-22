@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scroll · __TITLE__</title>
+<title>__HEADING__ · __TITLE__</title>
 __HEAD__
 <link rel="stylesheet" href="__ASSETS__/scroll.css">
 <script defer src="__ASSETS__/timeline.js"></script>
@@ -15,7 +15,7 @@ __NAV__
   <div class="toolbar">
     <div class="title-line">
       __BRAND__
-      <h1>Scroll</h1>
+      <h1>__HEADING__</h1>
       <div class="history">
         <button id="back" aria-label="Back" title="Back · hold for history" aria-controls="history-list" aria-expanded="false" disabled>Back</button>
         <button id="forward" aria-label="Forward" title="Forward · hold for history" aria-controls="history-list" aria-expanded="false" disabled>Forward</button>
@@ -54,7 +54,11 @@ __NAV__
     </div>
   </div>
   <div id="bands">
-    <div class="band" id="session-row"><span title="Most recent dialog turn first">Sessions</span><div id="sessions"></div></div>
+    <div class="band" id="member-row" hidden>
+      <span><a id="directory-link">People</a></span><div id="members"></div>
+    </div>
+    <div class="band" id="session-row"><span title="Most recent dialog turn first">Sessions</span>__TOOLS__<div id="sessions"></div></div>
+    <div id="team-coverage" hidden></div>
     <div class="band" id="team-row" hidden>
       <span>TeamComms</span>
       <div id="team-stream"></div>
@@ -70,7 +74,7 @@ __NAV__
   <div id="error" role="alert" hidden></div>
 </header>
 <div id="board-result" role="status" hidden></div>
-<nav id="history-list" aria-label="Scroll history" hidden></nav>
+<nav id="history-list" aria-label="__HEADING__ history" hidden></nav>
 <div id="board-menu" popover="manual" aria-label="Add to board"></div>
 <dialog id="board-editor" aria-labelledby="board-heading">
 </dialog>

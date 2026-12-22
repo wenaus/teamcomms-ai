@@ -29,6 +29,9 @@ def sharing_notice_text(service, state):
 
 async def offer_terminal_notice(service, session_id):
     state = await service.request("GET", "/api/dialog/sharing", {"session_id": session_id})
+    if state.get("mode") == "personal":
+        print("Private recording is off unless enabled in your signed-in Dialog settings.", file=sys.stderr)
+        return state
     if state["notice_at"]:
         return state
     # Explicit record commands offer the same notice without restarting a native session.
@@ -39,6 +42,8 @@ async def offer_terminal_notice(service, session_id):
 
 async def offer_native_notice(service, store, adapter, session_id):
     state = await service.request("GET", "/api/dialog/sharing", {"session_id": session_id})
+    if state.get("mode") == "personal":
+        return bool(state.get("private_since"))
     if state["notice_at"]:
         return True
     key = "sharing_notice:" + str(state["notice_version"])
@@ -117,6 +122,10 @@ class Recorder:
         self.key = "transcript:" + hashlib.sha256(str(self.path).encode()).hexdigest()
 
     async def publish(self, event):
+        if getattr(self, "personal", False):
+            if event["role"] not in {"assistant", "human"}:
+                return {"event_id": None}
+            return await self.service.request("POST", "/api/personal/events", {**event, "grant": self.grant})
         try:
             return await self.service.request("POST", "/api/dialog/events", event)
         except ServiceError as error:
@@ -133,10 +142,22 @@ class Recorder:
 
     async def once(self):
         policy = await self.service.request("GET", "/api/dialog/sharing", {"session_id": self.session_id})
+        private_key = self.key + ":private_mode"
+        self.personal = policy.get("mode") == "personal"
+        if self.personal:
+            if not self.store.get(private_key):
+                self.store.put(private_key, True)
+            if not policy["private_since"]:
+                return 0
+            self.grant = policy["revision"]
+        elif self.store.get(private_key):
+            raise ServiceError("Private recording policy unavailable", 403)
         # Parse only these primitive fields; connector processes do not initialize Django.
         # Keep the equivalent recorder predicate local, without importing server models.
         assistant_since = datetime.fromisoformat(policy["assistant_since"]) if policy["assistant_since"] else None
         human_since = datetime.fromisoformat(policy["human_since"]) if policy["human_since"] else None
+        if self.personal:
+            human_since = assistant_since = datetime.fromisoformat(policy["private_since"])
         with self.path.open("rb") as handle:
             import os
             info = os.fstat(handle.fileno())
@@ -145,12 +166,18 @@ class Recorder:
             boundary = self.store.get(boundary_key)
             capture_state = self.store.get(self.key)
             current_choice = policy["human_since"] if policy["human_choice"] == "share" else None
+            if self.personal:
+                current_choice = "personal:" + str(self.grant) + ":" + policy["private_since"]
             if (boundary is None or boundary["identity"] != identity or boundary["since"] != current_choice
                     or (capture_state is not None and info.st_size < capture_state["offset"])):
                 # A new grant never sweeps queued/earlier human lines into sharing,
                 # even with --from-start, missing times or a skewed native clock.
                 boundary = {"identity": identity, "since": current_choice, "offset": info.st_size}
                 self.store.put(boundary_key, boundary)
+                if self.personal:
+                    # No backfill on a new grant, rotation or restart after truncation.
+                    self.store.put(self.key, {"identity": identity, "offset": info.st_size,
+                        "started_at": datetime.now(timezone.utc).isoformat(), "run_id": ""})
             state = self.store.get(self.key)
             if state is None or state["identity"] != identity or info.st_size < state["offset"]:
                 # Persist reset intent before publication so retry uses the exact same timestamp.
@@ -192,7 +219,7 @@ class Recorder:
                     for event in visible_events(self.client, record):
                         if event["role"] in {"human", "assistant"} and not record.get("timestamp"):
                             continue
-                        if event["role"] == "human" and offset < boundary["offset"]:
+                        if (self.personal or event["role"] == "human") and offset < boundary["offset"]:
                             continue
                         try:
                             moment = datetime.fromisoformat(occurred.replace("Z", "+00:00"))
@@ -203,7 +230,7 @@ class Recorder:
                         else:
                             if moment.utcoffset() is None and event["role"] in {"human", "assistant"}:
                                 continue
-                            if event["role"] == "human" and (policy["human_choice"] != "share" or
+                            if event["role"] == "human" and ((not self.personal and policy["human_choice"] != "share") or
                                     human_since is None or moment < human_since):
                                 continue
                             if event["role"] == "assistant" and (assistant_since is None or moment < assistant_since):

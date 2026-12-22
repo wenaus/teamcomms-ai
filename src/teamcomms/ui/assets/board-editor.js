@@ -283,3 +283,13 @@ window.editBoardItem = function ({
   if (storageError) status('Draft storage unavailable');
   if (versions?.open) historyButton.click();
 };
+
+function boardTitle({title, content}) {
+  return title.trim() || Array.from(content.trim().split('\n')[0]).slice(0, 96).join('');
+}
+
+function createBoardItem(api, draft, metadata={}) {
+  return api('/api/entries', {kind:'note', slug:'board-' + draft.key,
+    state:{title:draft.labels ? draft.title.trim() : boardTitle(draft), content:draft.content,
+      tags:['scroll-board', ...(draft.labels?.tags || [])], metadata}});
+}

@@ -1,5 +1,35 @@
 # Dialog and session context
 
+## Private recording on TeamComms dev
+
+The dev deployment configures a separate SQLite database named `tc_personal`.
+Its presence disables the legacy team transcript writer and its sharing
+choices. Existing shared records are retained. No existing choice or notice
+enables private recording.
+
+Use the connector built from the same dev revision and configure its URL
+as `https://epic-devcloud.org/dev/teamcomms`. Do not run a legacy sharing
+recorder alongside it. Register the session as usual, open **Private
+recording** in Dialog, select the session and enable recording. The connector
+must allow recording locally. A connector pointed at production cannot
+provide this feature. Reusing the session name keeps a single reading view
+but does not carry consent to a different native session.
+
+A signed-in human changes their own session's setting. The recorder reads
+that policy and sends new visible human and assistant turns only after
+observing the grant. Each request carries the current grant revision. The
+server verifies the owning session, its human operator, grant revision and
+timestamp. Stopping blocks queued writes and retains existing private
+history. There is no backfill. Refreshing the view never starts recording.
+
+Only that human's browser can read private turns or notes. Other members,
+team administrators, API tokens and AI sessions cannot read them. Private
+turns have no shared Dialog, bootstrap, People activity or Entries projection.
+The server stores plaintext on the private dev volume. This is application
+access control, not end-to-end encryption.
+
+## Legacy installations without private storage
+
 Dialog stores attributed transcript events in the installation database. Each
 participating native session receives a notice that its visible AI replies are
 shared. Sharing typed human messages requires that human's separate choice for

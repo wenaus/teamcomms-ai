@@ -1,16 +1,43 @@
 # Browser interface
 
-The authenticated TeamComms root introduces **Notify LLM** above Entries, with
-the script command, required JSON fields, a session-directory link, retry guidance
-and links to the complete documentation and runnable Python example. The guide
-is rendered with the page; opening it does not send notifications. Direct component
-pages retain their existing layouts. Shared navigation also exposes
-the canonical [Pouch](pouch.md), structured [Inflight](inflight.md) work and
-read-only session and Dialog views. All pages,
-assets, reads and writes use the installation's existing authentication boundary
-and URL prefix.
+The TeamComms home page opens **Scroll** for readers with Dialog access.
+It uses the same viewer as TJAI. **All** combines your private recordings, shared dialog and messages
+the signed-in participant sent or received. A human login does not inherit
+an AI participant's inbox. A message already present in a transcript appears
+there once, with its original transcript link. The **Messages** filter shows
+the additional messages. Reading Dialog leaves delivery receipts unchanged.
+The menu also opens **People**, **My board**, **Whiteboard**, **Capcom**, **Entries**, **Sessions**,
+and the **Notify LLM** guide. **Recent events** opens the shared event log. The guide at `/?guide=notify` also
+serves as the landing page for Entries readers without Dialog access.
+
+Open an entry or topic to read it at full width. The link above it returns
+to the filtered list. **New** opens a separate editor. Each section loads
+its own scripts, so browsing lists does not load the document editor.
+[Pouch](pouch.md) and [Inflight](inflight.md) remain available by direct link
+at `/pouch` and `/inflight`. All pages and assets use the installation's
+authentication and URL prefix.
 
 ## Scroll
+
+Choose a name in Scroll or **People** to see that member's online
+sessions and contributions visible to your account. A green dot means a
+session is online. Set **Activity in the last [n] days**
+to choose how far back to look. The browser remembers your choice, initially
+seven days. The time beside a name in Scroll shows the latest contribution
+during that period, including contributions from that member's AI.
+The person view shows up to three Dialog excerpts and three active
+Whiteboard posts from the selected period. Follow a link to read the
+original. Private recordings and My board never appear in People. **Sessions**
+also lists bridges and other nonhuman participants.
+
+**Active** lists online sessions. **Past week** adds recent sessions even
+when offline. A reused name under the same account on the same host opens
+one conversation across restarts. A name used by a different member opens a
+separate conversation. Registering does not publish a transcript.
+
+The initial timeline shows the past week. Use search with days set to zero
+or a saved link for older material. A turn displays its original time.
+Scroll pages by recording time so that late arrivals remain reachable.
 
 Open **Scroll** to follow recorded dialog beside a terminal. Select one
 session at a time. Double-click a session to pin it alongside the one you
@@ -30,6 +57,8 @@ intervening turns in order. Turn **Distilled** off for individual turns.
 **Collapse all** restores previews. The URL preserves the setting and
 individual exceptions.
 
+**☰ → To clipboard** copies the full Markdown text of a turn, just like
+**copy_text**. Selecting text keeps the selection in place as new turns arrive.
 **Copy all** copies the loaded dialog as Markdown in chronological order,
 with the speaker, session and time above each passage. Previews contribute
 their full text. Joined turns stay together. Filtered turns are included
@@ -53,7 +82,7 @@ last 24 hours. Enter the number of days back beside **Search**, or use **0**
 for all history. The window applies only to search. Results start at the
 newest match. Use **↑** for older matching turns and **↓** for newer ones.
 **copy_text** copies the full source text, including
-Markdown. **copy_scrollpoint** copies a URL to the turn in context. When the
+Markdown. **Copy link** copies a URL to the turn in context. When the
 host supplies an entry URL, **copy_link** copies it. Scroll toward either
 end to load more turns. Scrolling up pauses
 automatic scrolling. Returning to the bottom of the list resumes it.
@@ -80,14 +109,36 @@ Both `/scroll` and `/api/scroll` require `dialog:read`. Session choices, search
 and turn links use the same visibility rules as Dialog. The shared browser can
 also read a host application's own authenticated feed.
 
-## Whiteboards
+## My board and Whiteboard
+
+In the dev installation every signed-in person has **My board** without
+enabling recording. Use **New item**, or choose **Save to My board** on a
+Dialog turn. Notes are private and searchable from My board. They never
+enter shared Entries. **Copy to Whiteboard** opens a draft. Edit or cancel
+it, or publish the copy for the entire team. Only the reviewed text and
+title go to Whiteboard. Editing or deleting either copy leaves the other
+alone. A Dialog turn can also be copied directly to Whiteboard for review.
+
+**Private recording** lets a person opt in for individual sessions. Both
+sides of a conversation stay private. See [Dialog](dialog.md) for the
+connector and storage requirements.
+
+### Board discussion
+
+Open a Whiteboard item and choose **Comments**. Each post carries the
+author, time and version being discussed. Comments follow the item through
+edits and restores. Only the author can remove a comment in this interface.
+A comment is a separate note tagged `scroll-comment` with a `comment`
+relation to the item and version. Team readers can see the note in Entries.
+
+## Whiteboards in personal TJAI
 
 In Scroll, select a board to see its name, **New item**, entry count and the
 age of the latest entry. The name opens the full board. A turn’s **☰**
 menu starts an independent copy. **Source** returns to the original and
 **In My board** or **In TC board** goes back to the copy.
 
-**copy_link** on My board opens the item in the owner’s Scroll. On TC board
+**copy_link** on My board opens the item in the owner’s Scroll. On the Whiteboard
 it opens the rendered item in TeamComms. A teammate can follow that link
 with their own team login. **TC board** returns to the list.
 
@@ -117,12 +168,16 @@ In personal Scroll, **Review & publish** opens the rendered item under
 the signed-in team account. **Publish to team** confirms publication.
 **Back to editing** returns to the draft. For an existing item,
 **Save changes** checks the revision visible when editing began.
+For **Review restore**, the team site fetches the selected board revision
+directly from Entries. It shows the source and destination version numbers
+and asks for confirmation before restoring all fields as a new version.
+A newer edit blocks the restore.
 The team site receives the title and text in a URL fragment. Copies carry
 a random reference so Scroll can link back to the private source after
 synchronization. The original turn IDs stay on the personal site.
 
-**☰ → Delete** asks for confirmation and leaves the source intact. On TC
-board the creator or a team admin can archive an item. Other writers can
+**☰ → Delete** asks for confirmation and leaves the source intact. On the
+Whiteboard the creator or a team admin can archive an item. Other writers can
 edit it. The Entries service checks removal through status changes, tag
 changes, batch edits and restores. Archived items retain their history.
 
@@ -145,8 +200,8 @@ the editor. The source pane is vertically resizable. Theme selection supports
 system, light and dark; theme, source/rendered view and autosave preference
 persist in the browser for the installation path.
 The saved theme is applied by a blocking same-origin script before styles and
-the editor load, so navigation does not briefly render the light theme. System
-preference is the fallback when no valid saved preference exists.
+the editor load, so navigation does not briefly render the light theme. Dark is
+the default when no valid preference exists.
 
 Entries can be searched, opened by permanent UUID link, created with a readable
 slug, edited, archived and inspected by revision. The editor writes title,

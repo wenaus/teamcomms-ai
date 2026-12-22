@@ -5,6 +5,9 @@ from pathlib import Path
 from threading import Thread
 from html import escape
 import json
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
+from teamcomms.ui import shell
 from playwright.sync_api import sync_playwright, expect
 ROOT=Path(__file__).resolve().parents[1]/'src/teamcomms/ui'
 PREFIX='/nested/tc'
@@ -14,7 +17,8 @@ class Handler(SimpleHTTPRequestHandler):
         if '/assets/' in self.path:
             self.path=self.path.removeprefix(PREFIX)
             return super().do_GET()
-        body=(ROOT/'index.html').read_text().replace('__PREFIX__',PREFIX).replace('__CONFIG__',escape(json.dumps({'prefix':PREFIX,'csrf_url':None}),quote=True)).encode()
+        config=escape(json.dumps({'prefix':PREFIX,'csrf_url':None}),quote=True)
+        body=shell.page(PREFIX,self.path.removeprefix(PREFIX),{},config).encode()
         self.send_response(200);self.send_header('Content-Type','text/html');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'");self.end_headers();self.wfile.write(body)
 
 server=ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(ROOT)))
@@ -26,24 +30,25 @@ try:
             page=browser.new_page(color_scheme=system)
             page.add_init_script(f"localStorage.setItem('teamcomms:{PREFIX}:theme', {json.dumps(choice)})")
             held=[]
-            page.route('**/assets/interface.js',lambda route:held.append(route))
+            page.route('**/assets/section-*.js',lambda route:held.append(route))
             page.goto(f'http://127.0.0.1:{server.server_port}{PREFIX}/',wait_until='commit')
-            page.locator('header').wait_for()
+            page.locator('#tc-menu').wait_for()
             def rendered():
                 result=page.evaluate("""() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve({theme:document.documentElement.dataset.theme,bg:getComputedStyle(document.documentElement).backgroundColor,paints:performance.getEntriesByType('paint').length}))))""")
                 assert result['theme']==expected,result
-                assert result['bg']==('rgb(20, 25, 32)' if expected=='dark' else 'rgb(245, 246, 248)'),result
+                assert result['bg']==('rgb(24, 26, 29)' if expected=='dark' else 'rgb(245, 246, 248)'),result
             rendered()
             assert held, 'Main script must still be blocked during first paint check'
             held.pop().fulfill(body='/* Main shell deliberately omitted by fixture. */',content_type='text/javascript')
             page.wait_for_load_state('load')
-            page.get_by_role('link',name='Pouch',exact=True).click(no_wait_after=True)
-            page.wait_for_url('**/pouch',wait_until='commit');page.locator('header').wait_for();rendered()
+            page.get_by_role('link',name='Entries',exact=True).click(no_wait_after=True)
+            page.wait_for_url('**/entries',wait_until='commit');page.locator('#tc-menu').wait_for();rendered()
             held.pop().fulfill(body='',content_type='text/javascript');page.wait_for_load_state('load')
             page.close()
         page=browser.new_page()
-        page.route('**/assets/interface.js',lambda route:route.fulfill(body='',content_type='text/javascript'))
+        page.route('**/assets/section-*.js',lambda route:route.fulfill(body='',content_type='text/javascript'))
         page.goto(f'http://127.0.0.1:{server.server_port}{PREFIX}/')
+        page.add_script_tag(url=PREFIX+'/assets/capcom.js')
         page.evaluate("""() => {
           window.sent=[];window.fixtureErrors=[];
           const ai='11111111-1111-4111-8111-111111111111',session='22222222-2222-4222-8222-222222222222';

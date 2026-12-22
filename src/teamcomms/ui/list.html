@@ -1,0 +1,11 @@
+<section>
+<form id="search-form" class="filters">
+  <h1>__SECTION__</h1>
+  <input name="query" type="search" placeholder="Search entries" aria-label="Search entries">
+  <select name="kind" aria-label="Kind"><option value="">All kinds</option><option>note</option><option>document</option></select>
+  <select name="status" aria-label="Status"><option value="active">Active</option><option value="archived">Archived</option><option value="">All states</option></select>
+  <button>Search</button><a href="?" id="reset">Clear</a><a id="new-entry" class="primary" hidden>New</a>
+</form>
+<div id="entry-list" aria-live="polite">Loading…</div>
+<div class="row"><a id="previous" hidden>← Previous</a><a id="next" hidden>Next →</a></div>
+</section>

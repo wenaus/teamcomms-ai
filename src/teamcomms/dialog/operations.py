@@ -14,6 +14,9 @@ from .models import Event, Sharing
 
 @transaction.atomic
 def record_dialog(actor, request):
+    from .personal import enabled
+    if enabled():
+        raise AccessError("Use the private recorder. Team transcript publication is disabled.")
     actor.require("dialog:write")
     session = own_session(actor, request.session_id)
     lock(f"tc-dialog-sharing:{session.id}")
