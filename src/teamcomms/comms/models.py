@@ -47,6 +47,10 @@ class Session(models.Model):
     # Last sign of use: registration, a running turn, a reported transcript turn, a send or an
     # acknowledgment. Interactive AI sessions idle past directory.DORMANT_AFTER are dormant.
     last_active_at = models.DateTimeField(default=timezone.now)
+    # The connector release that reported the last heartbeat; blank for a connector that
+    # predates version reporting and for a session without a connector.
+    connector_version = models.CharField(max_length=40, blank=True, default="", db_default="")
+    connector_commit = models.CharField(max_length=40, blank=True, default="", db_default="")
     resources = models.ManyToManyField(Resource)
     # Incremented under the session row lock; cursor order follows commit order.
     last_sequence = models.PositiveBigIntegerField(default=0)

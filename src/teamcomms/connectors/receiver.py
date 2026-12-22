@@ -9,9 +9,12 @@ import time
 from uuid import uuid4, uuid5, NAMESPACE_URL
 from websockets.exceptions import WebSocketException
 
+from teamcomms import __version__
+from teamcomms.release import commit
+
 from .client import ServiceError
 from .presentation import message_text, session_instructions
-from .registration import notice
+from .registration import notice, update_notice
 
 logger = logging.getLogger(__name__)
 # A dormant session (comms directory: no use for DORMANT_AFTER) holds no stream; its receiver
@@ -37,6 +40,8 @@ class Receiver:
         self.session_id = None
         self.registered = False
         self.reports_activity = False
+        self.reports_connector = False
+        self.restarting = False  # Set when this process continues on a newly installed release.
         self.capture_task = None
         self.capture_stop = asyncio.Event()
 
@@ -53,6 +58,7 @@ class Receiver:
         result = await self.service.post("/sessions", {**self.registration, **metadata})
         # A server that records use returns it; only then may heartbeats carry last_turn_at.
         self.reports_activity = "last_active_at" in result
+        self.reports_connector = "connector_version" in result  # Likewise for the connector release.
         prior = self.store.get("session_id")
         if prior and prior != result["session_id"]:
             raise RuntimeError("Local state belongs to a different service session; use a new state directory")
@@ -63,9 +69,9 @@ class Receiver:
             from .dialog import bootstrap_context
             history = await bootstrap_context(self.service, self.service.config)
             instructions = session_instructions(self.session_id, self.config_path)
-            missing = notice(self.registration["client"], self.service.config, self.registration.get("workspace") or ".")
-            if missing:
-                instructions = missing + "\n\n" + instructions
+            notices = (update_notice(self.config_path, result.get("release")),
+                       notice(self.registration["client"], self.service.config, self.registration.get("workspace") or "."))
+            instructions = "\n\n".join(filter(None, (*notices, instructions)))
             if history:
                 instructions += "\n\n" + history
             self.store.put("setup_state", "injecting")
@@ -258,6 +264,8 @@ class Receiver:
                     beat = {k: v for k, v in metadata.items() if k in fields}
                     if beat.get("last_turn_at") is None:
                         beat.pop("last_turn_at", None)
+                    if self.reports_connector:
+                        beat.update(connector_version=__version__, connector_commit=commit())
                     beat = await self.service.post("/sessions/heartbeat", {"session_id": self.session_id, **beat})
                     await self.once()
                     if beat.get("dormant"):
@@ -268,9 +276,7 @@ class Receiver:
                         continue
                     try:
                         async with aclosing(self.service.stream(self.session_id, self.store.get("cursor", 0))) as stream:
-                            async for incoming in stream:
-                                if stop.is_set():
-                                    break
+                            while (incoming := await self.next_event(stream, stop)) is not None:
                                 if incoming["event"] == "message":
                                     self.store.ingest(incoming["data"])
                                     await self.dispatch_pending()
@@ -303,7 +309,7 @@ class Receiver:
             self.capture_stop.set()
             if self.capture_task:
                 await self.capture_task
-            if self.session_id:
+            if self.session_id and not self.restarting:
                 try:
                     await self.service.post("/sessions/heartbeat", {"session_id": self.session_id, "state": "offline"})
                 except Exception as error:
@@ -332,6 +338,23 @@ class Receiver:
                 logger.warning("Dialog recorder unavailable: %s", error)
                 self.store.put("capture_error", f"{type(error).__name__}: {error}")
         self.capture_task = asyncio.create_task(capture())
+
+    @staticmethod
+    async def next_event(stream, stop):
+        """The stream's next event, or None when it ends or a stop is requested.
+
+        A stop interrupts only this wait, never the handling of an event already read.
+        """
+        if stop.is_set():
+            return None
+        reading, stopping = asyncio.ensure_future(anext(stream, None)), asyncio.ensure_future(stop.wait())
+        try:
+            await asyncio.wait((reading, stopping), return_when=asyncio.FIRST_COMPLETED)
+            return reading.result() if reading.done() else None
+        finally:
+            reading.cancel()
+            stopping.cancel()
+            await asyncio.gather(reading, stopping, return_exceptions=True)
 
     @staticmethod
     async def pause(stop, delay):

@@ -24,6 +24,14 @@ python3 -m venv .venv
 .venv/bin/python -m pip install --editable '.[connectors]'
 ```
 
+An installation without a source checkout names a [release](#updating) instead:
+
+```sh
+python3 -m venv ~/teamcomms-venv
+~/teamcomms-venv/bin/python -m pip install \
+  'teamcomms-ai[connectors] @ git+https://github.com/wenaus/teamcomms-ai.git@v0.2.0'
+```
+
 Provision an AI participant through the [service API](service.md#interfaces).
 Give its credential `directory:read`, `sessions:write`, `comms:read`, and
 `comms:write` scopes. Multiple sessions can belong to that participant; credentials
@@ -125,6 +133,45 @@ Queue delivery waits for the native input boundary and cannot steer an active tu
 Immediate delivery requires a session owned by the wrapped app-server. Linux and
 macOS use the same Unix-socket and process interfaces; current verification is
 listed below.
+
+## Updating
+
+```sh
+teamcomms-connect --config /path/to/connector.json update
+```
+
+`update` asks the service which release it runs, installs that release where the
+connector is installed, and restarts the host's receivers for that configuration.
+Native sessions stay open. It can run from a terminal or inside a session, where
+`update teamcomms` is the request to the AI. `update --check` reports the installed
+and current releases and changes nothing.
+
+An installation from GitHub is replaced through pip, or uv in an environment
+without pip. An editable checkout is fast-forwarded to the release tag; local
+commits or conflicting edits stop the update. A failed installation leaves the
+receivers running as they were. One update runs at a time per state directory.
+
+A receiver finishes its current delivery, then restarts in the same process on the
+new release, with its environment, log and supervisor. Messages published
+meanwhile wait in the service's inbox and arrive once. `update` reports each
+receiver when the new release has started. Receivers from before 0.2.0 cannot
+restart in place: `update` replaces them, waiting up to 25 seconds for their
+stream to end. Replacing one needs the private messaging token in its environment,
+which is readable on Linux, and on other systems only for the session `update` runs
+in; `update` names the sessions to restart once by hand. Recorders, workers,
+supervisors and Mattermost routes are not restarted, and `update` names those
+still running.
+
+An installation older than 0.2.0 has no `update` command. Install the release with
+pip as above in the connector's environment, then run `update` to restart its
+receivers.
+
+Heartbeats report the connector's version and commit to a service that records
+them. The **Clients** page (`/clients`) and `list_connectors` list the release each
+person runs on each machine, from its latest session there, and whether it is
+behind. A blank version is a connector older than 0.2.0. A session starting on a
+connector that is behind receives a notice for its operator with the update
+command.
 
 ## Tools and recovery
 

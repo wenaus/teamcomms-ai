@@ -44,6 +44,8 @@ class Heartbeat(Request):
     effort: str | None = Field(default=None, max_length=40)
     # The native transcript's latest write, so a turn between heartbeats still counts as use.
     last_turn_at: AwareDatetime | None = None
+    connector_version: str | None = Field(default=None, max_length=40, pattern=r"^[0-9A-Za-z.+-]*$")
+    connector_commit: str | None = Field(default=None, max_length=40, pattern=r"^[0-9a-f]*$")
 
 
 class Page(Request):
@@ -56,6 +58,10 @@ class Sessions(Page):
     participant_id: UUID | None = None
     resource_id: UUID | None = None
     include_offline: bool = False
+
+
+class Connectors(Page):
+    days: int = Field(default=30, ge=1, le=366, description="Machines whose sessions were seen in this many days")
 
 
 class NewResource(Request):

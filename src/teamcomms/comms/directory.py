@@ -2,9 +2,10 @@
 
 from datetime import timedelta
 from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 
+from teamcomms.release import behind, release
 from teamcomms.service.access import AccessError
 from .models import Group, Resource, Session, Subscription
 
@@ -59,7 +60,8 @@ def session_record(row):
         "participant_name": person.name, "participant_kind": person.kind,
         "operator_id": str(operator.id) if operator else None,
         "operator_name": operator.name if operator else None,
-        **{k: getattr(row, k) for k in ("native_id", "client", "host", "name", "workspace", "model", "effort", "capabilities", "delivery_mode", "state")},
+        **{k: getattr(row, k) for k in ("native_id", "client", "host", "name", "workspace", "model", "effort", "capabilities", "delivery_mode", "state",
+                                      "connector_version", "connector_commit")},
         "last_seen": row.last_seen.isoformat(),
         "last_active_at": row.last_active_at.isoformat(),
         "dormant": asleep,
@@ -92,9 +94,11 @@ def register_session(actor, request):
     lock(f"tc-session:{actor.membership_id}:{identity}")
     now = timezone.now()
     row, _ = Session.objects.update_or_create(membership_id=actor.membership_id, **identity,
-        defaults={**values, "last_seen": now, "last_active_at": now})
+        # A connector that reports its release does so in the heartbeat that follows, so a session
+        # taken over by an older connector does not keep the release of the previous one.
+        defaults={**values, "last_seen": now, "last_active_at": now, "connector_version": "", "connector_commit": ""})
     row.resources.set(resources)
-    return session_record(row)
+    return {**session_record(row), "release": release()}
 
 
 def heartbeat_session(actor, request):
@@ -124,6 +128,40 @@ def list_sessions(actor, query):
     if query.resource_id:
         rows = rows.filter(resources=query.resource_id)
     return page(rows, query, "sessions", session_record)
+
+
+def current_release(actor):
+    """The release this service runs, which is the release its connectors should run."""
+    return release()
+
+
+def list_connectors(actor, query):
+    """The connector release each participant runs on each machine, from its latest session there."""
+    actor.require("directory:read")
+    now = timezone.now()
+    # A session registered through the tools alone has no connector.
+    connected = sessions(actor).exclude(delivery_mode="pull")
+    # A dormant session's receiver still reports, so it counts as open here.
+    running = {}
+    for row in (connected.filter(last_seen__gte=now - timedelta(seconds=FRESH_SECONDS)).exclude(state="offline")
+                .values("membership_id", "host", "connector_version").annotate(sessions=Count("id"))
+                .order_by("connector_version")):
+        running.setdefault((row["membership_id"], row["host"]), []).append(
+            {"version": row["connector_version"], "sessions": row["sessions"]})
+    latest = (connected.filter(last_seen__gte=now - timedelta(days=query.days))
+              .select_related("membership__participant__operator")
+              .order_by("membership_id", "host", "-last_seen").distinct("membership_id", "host"))
+
+    def record(row):
+        person = row.membership.participant
+        return {"participant_name": person.name, "participant_kind": person.kind,
+            "operator_name": person.operator.name if person.operator else None,
+            "host": row.host, "client": row.client,
+            "connector_version": row.connector_version, "connector_commit": row.connector_commit,
+            "behind": behind(row.connector_version, release()["version"]),
+            "open": running.get((row.membership_id, row.host), []), "last_seen": row.last_seen.isoformat()}
+
+    return {**page(latest, query, "connectors", record), "release": release()}
 
 
 def page(rows, query, name, record):

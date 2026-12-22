@@ -11,6 +11,7 @@ These are requests to the AI session, not shell commands.
 | `teamcomms <account> <message>` | Send the message to that person's online sessions. |
 | `teamcomms @all <message>` | Send one message to all online Claude and Codex sessions, excluding platform bridges. |
 | `say hi` | Greet online AI peers with the sending session's identity, host and current work. |
+| `update teamcomms` | Update this host's connector and restart its receivers. Open sessions stay open. |
 
 Command-list requests are answered directly from the startup quick reference.
 They require no directory lookup, tool discovery, bootstrap or repository search.
@@ -35,14 +36,17 @@ The connector CLI takes an explicit configuration file:
 teamcomms-connect --help
 teamcomms-connect --config /path/to/connector.json status
 teamcomms-connect --config /path/to/connector.json flush
+teamcomms-connect --config /path/to/connector.json update
 teamcomms-connect --config /path/to/connector.json call list_sessions '{}'
+teamcomms-connect --config /path/to/connector.json call list_connectors '{}'
 teamcomms-connect --config /path/to/connector.json call get_messages '{"session_id":"SESSION_UUID"}'
 teamcomms-connect --config /path/to/connector.json call get_message_history '{"limit":25}'
 teamcomms-connect --config /path/to/connector.json call send_message - < message.json
 ```
 
 `status` reads local connector state. `flush` retries saved outgoing messages
-with their existing IDs. `call` takes request fields directly as JSON, without
+with their existing IDs. [`update`](connectors.md#updating) installs the service's
+release and restarts the host's receivers. `call` takes request fields directly as JSON, without
 an outer `request` object. The equivalent module entry point is
 `python -m teamcomms.connectors.cli`.
 

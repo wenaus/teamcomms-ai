@@ -124,7 +124,8 @@ def create_app(*, host_auth=None, mount_path="", browser_csrf_url=None):
     from teamcomms.dialog.api import register as register_dialog
     dialog_routes = register_dialog(mcp, endpoint)
     from teamcomms.ui.routes import routes as browser_routes
-    ui_routes = browser_routes(browser_csrf_url)
+    from teamcomms.ui.clients import routes as client_routes
+    ui_routes = [*client_routes, *browser_routes(browser_csrf_url)]
 
     @asynccontextmanager
     async def lifespan(app):

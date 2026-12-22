@@ -10,14 +10,18 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import time
 from uuid import UUID
+
+from teamcomms import __version__
+from teamcomms.release import commit
 
 from .client import ServiceClient
 from .config import load
 from .state import Store, private_directory, session_lock
 
 CALLS = {
-    "list_sessions": ("GET", "/sessions"), "register_session": ("POST", "/sessions"),
+    "list_sessions": ("GET", "/sessions"), "list_connectors": ("GET", "/connectors"), "register_session": ("POST", "/sessions"),
     "heartbeat_session": ("POST", "/sessions/heartbeat"), "list_resources": ("GET", "/resources"),
     "list_groups": ("GET", "/groups"), "subscribe": ("POST", "/subscriptions"),
     "send_message": ("POST", "/messages"), "get_messages": ("GET", "/messages"),
@@ -64,15 +68,18 @@ def state_path(config, client, native_id):
 
 
 async def receive(args, config):
+    """Deliver to one native session; true when this process must continue on a newly installed release."""
     from .adapters import NativeAdapter
     from .receiver import Receiver
+    # Load every module a delivery uses now, so an installation under way cannot mix releases in this process.
+    from . import claude_client, codex_client, codex_queue, dialog  # noqa: F401
     UUID(args.native_id)
     if args.pid <= 1:
         raise ValueError("A live native owner PID is required")
     if args.client != "codex_queue" and not args.socket:
         raise ValueError("Native delivery requires an explicit socket")
     directory = state_path(config, args.client, args.native_id)
-    with session_lock(directory):
+    with session_lock(directory, wait=60 if args.takeover else 0):
         store = Store(directory)
         service = ServiceClient(config)
         adapter = NativeAdapter(args.client, args.native_id, args.socket, args.pid, name=args.name,
@@ -87,6 +94,13 @@ async def receive(args, config):
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, stop.set)
+
+        def restart():
+            receiver.restarting = True
+            stop.set()
+        loop.add_signal_handler(signal.SIGUSR1, restart)
+        # Written once the signal is handled: `update` signals only a process that recorded itself here.
+        store.put("receiver", {"pid": os.getpid(), "version": __version__, "commit": commit(), "started": time.time()})
         try:
             if args.once:
                 print(json.dumps(await receiver.register()), flush=True)
@@ -96,6 +110,7 @@ async def receive(args, config):
         finally:
             await service.close()
             store.close()
+        return receiver.restarting
 
 
 async def call(args, config):
@@ -269,6 +284,7 @@ async def reload_context(args, config):
 def main():
     parser = argparse.ArgumentParser(prog="teamcomms-connect")
     parser.add_argument("--config", required=True, help="Explicit connector JSON configuration")
+    parser.add_argument("--version", action="version", version=" ".join(filter(None, (__version__, commit()[:7]))))
     commands = parser.add_subparsers(dest="command", required=True)
     recv = commands.add_parser("receive", help="Receive for one explicitly selected native session")
     recv.add_argument("--client", choices=["claude", "codex", "codex_queue"], required=True)
@@ -280,6 +296,10 @@ def main():
     recv.add_argument("--transcript", default="")
     recv.add_argument("--cwd", default=os.getcwd())
     recv.add_argument("--once", action="store_true")
+    recv.add_argument("--takeover", action="store_true", help="Wait for this session's present receiver to finish first")
+    upgrade = commands.add_parser("update", help="Install the service's release and restart this host's receivers on it")
+    upgrade.add_argument("--check", action="store_true", help="Report the installed and current releases only")
+    upgrade.add_argument("--installed", action="store_true", help=argparse.SUPPRESS)
     worker = commands.add_parser("worker", help="Execute only explicitly eligible offers using local wrangle profiles")
     worker.add_argument("--worker-config",required=True)
     worker.add_argument("--offer-id")
@@ -335,7 +355,16 @@ def main():
             from .guard import run_guard
             return asyncio.run(run_guard(args, config))
         if args.command == "receive":
-            asyncio.run(receive(args, config))
+            if asyncio.run(receive(args, config)):
+                # Replace the program in this process: it keeps its environment, log and supervisor.
+                # The new program inherits the ignored signal until it installs its own handler.
+                signal.signal(signal.SIGUSR1, signal.SIG_IGN)
+                arguments = [argument for argument in sys.argv[1:] if argument != "--takeover"]
+                os.execv(sys.executable, [sys.executable, "-m", "teamcomms.connectors.cli", *arguments])
+        elif args.command == "update":
+            from .update import update
+            logging.getLogger("httpx").setLevel(logging.WARNING)  # Its report is for a person to read.
+            return update(config, args.config, check=args.check, installed=args.installed)
         elif args.command == "call":
             asyncio.run(call(args, config))
         elif args.command == "flush":

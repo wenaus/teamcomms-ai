@@ -56,6 +56,14 @@ Each session record also carries its participant's name and kind and, for an
 AI participant, its operator's ID and name, so one directory query shows who
 is online and whose sessions they are.
 
+A connector's heartbeats carry its `connector_version` and `connector_commit`.
+Registration clears both, so a session always shows the connector that serves it
+now; they are blank for a connector older than 0.2.0. Registration returns
+`release`, the release the service runs. `list_connectors` gives the connector in
+use by participant and machine, from the latest session seen there within `days`
+(default 30), the open sessions by version, and `behind` when the version precedes
+the service's release. [Updating](connectors.md#updating) covers the host side.
+
 Canonical resources have a unique installation key and a stable UUID. Kinds are
 `project`, `checkout`, and `service`. A checkout names a host, a project resource,
 and path aliases; these aliases cannot belong to another resource on that host.
@@ -247,7 +255,9 @@ object with the same fields as HTTP JSON bodies or GET parameters.
 |---|---|---|
 | `POST /sessions` | `register_session` | Native ID, client, host, name; optional metadata/resources |
 | `GET /sessions` | `list_sessions` | Host, participant, resource, include-offline, pagination |
-| `POST /sessions/heartbeat` | `heartbeat_session` | Session ID, state; optional name/model/effort/last_turn_at |
+| `POST /sessions/heartbeat` | `heartbeat_session` | Session ID, state; optional name/model/effort/last_turn_at/connector_version/connector_commit |
+| `GET /connectors` | `list_connectors` | Days, pagination |
+| `GET /release` | — | None |
 | `POST /resources` | `register_resource` | Key, kind, name; host/project/aliases for checkouts |
 | `GET /resources` | `list_resources` | Pagination |
 | `POST /groups` | `register_group` | Key, name |
