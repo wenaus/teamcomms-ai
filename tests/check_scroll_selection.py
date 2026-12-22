@@ -21,7 +21,7 @@ def check():
             text = 'New reply' if poll else 'Copied text'
             turn = dict(id='b' if poll else 'a', time=2 if poll else 1, modified=1,
                         session='example', role='assistant', phase='final', speaker='Observer',
-                        text=text, html=f'<p>{text}</p>')
+                        text=text, html=f'<p>{text}</p>', tags=['Planning'])
             data = dict(turns=[turn], sessions={'example': {'name': 'Example'},
                                                '_myboard': {'name': 'My board', 'kind': 'board'}},
                         before=False, after=False)
@@ -33,7 +33,7 @@ def check():
 
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM'))
-        page = browser.new_page()
+        page = browser.new_page(timezone_id='UTC')
         page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
         page.set_default_timeout(2500)
         page.route('**/*', respond)
@@ -50,6 +50,10 @@ def check():
         first = page.locator('#board-menu button').first
         expect(first).to_have_text('To clipboard')
         first.click()
+        expect(page.locator('#board-result')).to_have_text('Copied to clipboard')
+        assert page.evaluate('navigator.clipboard.readText()') == (
+            '**Observer** · Example · 1 Jan 1970 00:00 · Tags: Planning\n\nNew reply')
+        page.locator('#turn-b .copy_text').click()
         expect(page.locator('#turn-b .copy_text')).to_have_text('Copied')
         assert page.evaluate('navigator.clipboard.readText()') == 'New reply'
         browser.close()

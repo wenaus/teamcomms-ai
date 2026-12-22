@@ -575,7 +575,7 @@
   });
   main.addEventListener('scroll', closeBoardMenu);
   window.addEventListener('resize', closeBoardMenu);
-  function boardMenu(button, source, text, parts, copyText) {
+  function boardMenu(button, source, text, parts, withMetadata) {
     const menu = $('board-menu');
     const same = boardOpener === button;
     closeBoardMenu();
@@ -583,6 +583,13 @@
     boardOpener = button;
     button.setAttribute('aria-expanded', 'true');
     menu.replaceChildren();
+    const clipboard = node('button', 'To clipboard');
+    clipboard.title = 'Copy turn with speaker, session, time and labels';
+    bindCopy(clipboard, () => {
+      closeBoardMenu();
+      return withMetadata();
+    }, () => boardResult('Copied to clipboard'));
+    menu.append(clipboard);
     if (tc) {
       for (const [label, shared] of [['Save to My board…', false], ['Copy to Whiteboard…', true]]) {
         const action = node('button',label);
@@ -617,12 +624,6 @@
       };
       menu.append(item);
     }
-    const clipboard = node('button', 'To clipboard');
-    clipboard.onclick = () => {
-      closeBoardMenu();
-      copyText.click();
-    };
-    menu.prepend(clipboard);
     if (source?.canDelete) {
       const remove = node('button', 'Delete', 'delete-note');
       remove.onclick = async () => {
@@ -1062,13 +1063,14 @@
       && previous.session !== '_other' && previous.speaker === next.speaker
       && Math.abs(next.time - previous.time) <= 300;
   }
-  function bindCopy(b, value) {
+  function bindCopy(b, value, copied) {
     const label = b.textContent;
     let reset;
     b.onclick = async () => {
       const text = value();
       try {
         await navigator.clipboard.writeText(text);
+        if (copied) return copied();
         b.textContent = 'Copied';
         clearTimeout(reset);
         reset = setTimeout(() => { b.textContent = label; }, 1500);
@@ -1114,7 +1116,7 @@
       menu.setAttribute('aria-label', menu.title);
       menu.setAttribute('aria-controls', 'board-menu');
       menu.setAttribute('aria-expanded', 'false');
-      menu.onclick = () => boardMenu(menu, source, fullText(), parts, copyText);
+      menu.onclick = () => boardMenu(menu, source, fullText(), parts, withMetadata);
       top.append(menu);
     }
     const speaker = node('button', row.speaker);
@@ -1164,14 +1166,23 @@
         () => new URL(source.href, location.href).href));
     }
     const fullText = () => parts.map(part => part.text).join(' · ');
-    const copyText = copyButton('copy_text', 'Copy full text including Markdown', () =>
-      row.boardTitle && !row.text.startsWith(row.boardTitle) ? row.boardTitle + '\n\n' + fullText() : fullText());
-    top.append(copyText);
-    markdown.set(article, () => {
-      const heading = ['**' + row.speaker + '**' + (row.audience ? ' → ' + row.audience : ''),
-                       label, day + ' ' + date.getFullYear() + ' ' + clock];
-      return heading.filter(Boolean).join(' · ') + '\n\n' + fullText();
-    });
+    const copyText = () => row.boardTitle && !row.text.startsWith(row.boardTitle)
+      ? row.boardTitle + '\n\n' + fullText() : fullText();
+    top.append(copyButton('copy_text', 'Copy full text including Markdown', copyText));
+    const heading = ['**' + row.speaker + '**' + (row.audience ? ' → ' + row.audience : ''),
+                     label, day + ' ' + date.getFullYear() + ' ' + clock].filter(Boolean).join(' · ');
+    markdown.set(article, () => heading + '\n\n' + fullText());
+    function withMetadata() {
+      const topics = Array.from(top.querySelectorAll('.subject'), el => el.textContent);
+      if (row.labels?.topic) topics.push(row.labels.topic);
+      const tags = row.labels?.tags || row.tags || [];
+      const header = [heading];
+      if (parts.length > 1) header.push(parts.length + ' turns');
+      if (row.boardVersion) header.push('v' + row.boardVersion);
+      if (topics.length) header.push('Topics: ' + topics.join(', '));
+      if (tags.length) header.push('Tags: ' + tags.join(', '));
+      return header.join(' · ') + '\n\n' + copyText();
+    }
     function scrollpoint() {
       if (isBoard) return boardPath(row.session, row.id);
       if (!query || (!searchAny && selected.size) || !source.session) return address(source.id);

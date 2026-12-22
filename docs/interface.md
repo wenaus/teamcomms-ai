@@ -57,8 +57,10 @@ intervening turns in order. Turn **Distilled** off for individual turns.
 **Collapse all** restores previews. The URL preserves the setting and
 individual exceptions.
 
-**☰ → To clipboard** copies the full Markdown text of a turn, just like
-**copy_text**. Selecting text keeps the selection in place as new turns arrive.
+**☰ → To clipboard** puts the speaker, session, date and time above the
+full Markdown text. It includes the audience, topics, tags, board version
+and joined turn count when present. **copy_text** and copies to boards
+keep the text alone. Selected text stays in place as new turns arrive.
 **Copy all** copies the loaded dialog as Markdown in chronological order,
 with the speaker, session and time above each passage. Previews contribute
 their full text. Joined turns stay together. Filtered turns are included
