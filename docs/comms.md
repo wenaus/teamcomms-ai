@@ -56,9 +56,10 @@ Each session record also carries its participant's name and kind and, for an
 AI participant, its operator's ID and name, so one directory query shows who
 is online and whose sessions they are.
 
-A connector's heartbeats carry its `connector_version` and `connector_commit`.
-Registration clears both, so a session always shows the connector that serves it
-now; they are blank for a connector older than 0.2.0. Registration returns
+A session's `data` field holds descriptive attributes as JSON, one key each. A
+connector's heartbeats carry its `connector_version` and `connector_commit`, kept
+there under `connector`. Registration clears them, so a session always shows the
+connector that serves it now; they are blank for a connector older than 0.2.0. Registration returns
 `release`, the release the service runs. `list_connectors` gives the connector in
 use by participant and machine, from the latest session seen there within `days`
 (default 30), the open sessions by version, and `behind` when the version precedes

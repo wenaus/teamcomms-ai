@@ -15,6 +15,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "src/teamcomms/__init__.py"
 VERSION = re.compile(r'__version__ = "([^"]+)"')
+INSTALL = ROOT / "docs/connectors.md"  # Its installation command names the release.
 
 
 def git(*arguments):
@@ -40,6 +41,7 @@ def main():
         raise SystemExit(f"{tag} is already released")
     if version != present:
         SOURCE.write_text(VERSION.sub(f'__version__ = "{version}"', text))
+        INSTALL.write_text(re.sub(r"(teamcomms-ai\.git@v)\d+\.\d+\.\d+", rf"\g<1>{version}", INSTALL.read_text()))
         git("commit", "--quiet", "-am", f"Release {version}")
     git("tag", "-a", tag, "-m", f"TeamComms {version}")
     git("push", "--atomic", "--quiet", "origin", "main", tag)

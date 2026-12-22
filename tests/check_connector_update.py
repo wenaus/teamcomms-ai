@@ -138,10 +138,15 @@ def main():
 
         command, service_env = service.cli(ROOT, "migrate")
         run(*command, env=service_env)
-        defaults = run(bindir / "psql", "-h", root, "postgres", "-Atc",
-                       "select column_name, column_default from information_schema.columns "
-                       "where table_name='teamcomms_comms_session' and column_name like 'connector%' order by 1")
-        assert defaults.count("''") == 2, defaults
+
+        def sql(statement):
+            return run(bindir / "psql", "-h", root, "postgres", "-Atc", statement).strip()
+
+        default = sql("select column_default from information_schema.columns "
+                      "where table_name='teamcomms_comms_session' and column_name='data'")
+        assert default == "'{}'::jsonb", default  # The previous release inserts sessions without the field.
+        code = "import django, sys; django.setup(); from django.core.management import call_command as c; c('makemigrations', check=True, dry_run=True)"
+        run(sys.executable, "-c", code, env=service_env)
         command, service_env = service.cli(ROOT, "bootstrap", "--team", "Team", "--owner", "Operator", "--token-file", str(root / "owner"))
         run(*command, env=service_env)
         service.start(ROOT)
@@ -201,6 +206,7 @@ def main():
         delivered("first message")
         first = rows()
         print(f"older connector {old[:7]}: delivers, and is listed with no version and behind")
+        sql("update teamcomms_comms_session set data = data || '{\"other\": 1}'")
 
         def update(expect):
             process = subprocess.Popen([str(python), "-m", "teamcomms.connectors.cli", "--config", str(config), "update"],
@@ -230,6 +236,9 @@ def main():
         third = rows()
         assert third == second, f"the receiver changed process: {second} to {third}"
         print("the second update kept the receiver's process", third[0])
+        stored = json.loads(sql("select data from teamcomms_comms_session"))
+        assert stored["other"] == 1 and stored["connector"]["version"] == following, stored
+        print("session data:", stored)
         page = owner.get("/clients")
         assert page.status_code == 200 and "__" not in re.sub(r"[a-z]+__", "", page.text).replace("__main__", ""), page.text[:300]
         for asset in ("clients.js", "clients.css", "theme.js", "interface.css"):
