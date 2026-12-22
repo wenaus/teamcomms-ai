@@ -29,7 +29,7 @@ An installation without a source checkout names a [release](#updating) instead:
 ```sh
 python3 -m venv ~/teamcomms-venv
 ~/teamcomms-venv/bin/python -m pip install \
-  'teamcomms-ai[connectors] @ git+https://github.com/wenaus/teamcomms-ai.git@v0.2.0'
+  'teamcomms-ai[connectors] @ git+https://github.com/wenaus/teamcomms-ai.git@v0.2.1'
 ```
 
 Provision an AI participant through the [service API](service.md#interfaces).
