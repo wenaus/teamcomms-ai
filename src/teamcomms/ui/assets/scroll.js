@@ -840,8 +840,9 @@
       $('people-label').hidden = true;
       $('people').replaceChildren();
     }
-    $('team-row').hidden = !hasTeam && $('boards').hidden;
-    for (const el of document.querySelectorAll('#team-row > span:first-child, #team-stream')) el.hidden = !hasTeam;
+    $('team-row').hidden = !hasTeam && $('boards').hidden && !$('clients');
+    document.querySelector('#team-row > span:first-child').hidden = !hasTeam && !$('clients');
+    $('team-stream').hidden = !hasTeam;
     const list = $('sessions');
     items.forEach((b, index) => {
       if (list.children[index] !== b) list.insertBefore(b, list.children[index] || null);

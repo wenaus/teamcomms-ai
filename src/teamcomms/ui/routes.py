@@ -65,9 +65,11 @@ def routes(browser_csrf_url=None):
 
     async def dialog_scroll(request):
         try:
-            current_principal.get().require("dialog:read")
+            actor = current_principal.get()
+            actor.require("dialog:read")
             prefix = request.scope.get("root_path", "").rstrip("/")
             return HTMLResponse(scroll.page(feed=prefix + "/api/scroll", assets=prefix + "/assets",
+                                           clients=prefix + "/clients" if actor.role == "admin" else None,
                                            home=prefix + "/dialog", title="TeamComms"), headers=SECURITY_HEADERS)
         except AccessError as error:
             return JSONResponse({"error": str(error)}, status_code=error.status)

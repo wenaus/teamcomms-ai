@@ -206,8 +206,10 @@ no standalone credential issuance or browser bearer-token manager.
 
 Pages are `/`, `/pouch`, `/entries`, `/entries/<UUID>`, `/sessions`, `/dialog` and
 `/clients` under the configured mount. `/clients` lists the connector release each
-person runs on each machine ([Updating](connectors.md#updating)); the navigation bar
-does not link it. Assets are under `/assets/` in the wheel. The same authenticated
+person runs on each machine ([Updating](connectors.md#updating)). For a team
+administrator, **Clients** at the end of Scroll's TeamComms line opens it in a new tab;
+a host serving its own Scroll passes the address to `scroll.page(clients=...)` for its
+administrators only. Assets are under `/assets/` in the wheel. The same authenticated
 ASGI route serves them, including when a parent router supplies `root_path`.
 The asset-serving layer needs no Django static alias or template setup.
 Pouch requires its [Django app and migrations](pouch.md#initialization-and-integrity).

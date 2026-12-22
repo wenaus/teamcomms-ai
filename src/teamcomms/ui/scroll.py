@@ -22,10 +22,16 @@ def render_turns(turns, params):
     return turns
 
 
-def page(*, feed, assets, title, home=None, head_html='', navigation_html=''):
-    """Hosts can supply trusted templates for their own head and navigation."""
+def page(*, feed, assets, title, home=None, head_html='', navigation_html='', clients=None):
+    """Hosts can supply trusted templates for their own head and navigation.
+
+    `clients` is the address of the Clients page, given only for an administrator.
+    """
     html = (ROOT / 'scroll.html').read_text()
     brand = f'<a href="{escape(home)}" class="brand">{escape(title)}</a>' if home else ''
+    link = (f'<a id="clients" href="{escape(clients)}" target="_blank" rel="noopener" '
+            'title="TeamComms client version on each machine">Clients</a>') if clients else ''
+    html = html.replace('__CLIENTS__', link)
     for key, value in [('FEED', feed), ('ASSETS', assets), ('TITLE', title)]:
         html = html.replace('__' + key + '__', escape(value, quote=True))
     return html.replace('__BRAND__', brand).replace('__HEAD__', head_html).replace('__NAV__', navigation_html)
