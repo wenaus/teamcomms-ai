@@ -12,6 +12,13 @@ window.scrollComposer = function ({refresh, resize, noticeChanged}) {
   const menu = $('prompt-options'), wrapper = $('prompt-picker');
   const recentKey = 'scroll-recent:' + location.pathname + ':' + config.dataset.user;
   let target = '', label = '', manual = false, scope, choices = [], items = [];
+  let destination = null;
+  function restoreDestination(saved) {
+    ({target, label} = saved);
+    // Older tabs only saved the picker label: name · host · model · …
+    const [name, host] = (label || '').split(' · ');
+    destination = saved.destination || (name && host ? {name, host} : null);
+  }
   let recent = [], activity = {};
   try {
     const ids = JSON.parse(localStorage.getItem(recentKey));
@@ -28,7 +35,8 @@ window.scrollComposer = function ({refresh, resize, noticeChanged}) {
     const draft = JSON.parse(sessionStorage.getItem(key));
     if (draft?.text) {
       field.value = draft.text;
-      ({target, label, request} = draft);
+      restoreDestination(draft);
+      request = draft.request || '';
       manual = true;
     }
   } catch { /* An in-memory draft still works without tab storage. */ }
@@ -36,7 +44,7 @@ window.scrollComposer = function ({refresh, resize, noticeChanged}) {
   function save() {
     try {
       if (!field.value) sessionStorage.removeItem(key);
-      else sessionStorage.setItem(key, JSON.stringify({text:field.value, target, label, request}));
+      else sessionStorage.setItem(key, JSON.stringify({text:field.value, target, label, destination, request}));
     } catch { /* Never block editing on storage. */ }
   }
   function fit() {
@@ -205,6 +213,14 @@ window.scrollComposer = function ({refresh, resize, noticeChanged}) {
       const matches = choices.filter(s => !teamId(s.id) && scope && (s.name === scope || s.native_id === scope));
       target = matches.length === 1 ? matches[0].id : '';
     }
+    const previous = target;
+    const current = choices.find(s => s.id === target);
+    if (!pending && target && !teamId(target) && destination &&
+        (!current || current.state === 'unresponsive')) {
+      const matches = choices.filter(s => !teamId(s.id) && s.state !== 'unresponsive' &&
+        s.name === destination.name && s.host === destination.host);
+      if (matches.length === 1) target = matches[0].id;
+    }
     items = choices.map(s => {
       if (teamId(s.id)) return [s.id, s.name];
       const duplicate = choices.some(t => t.id !== s.id && t.name === s.name && t.host === s.host);
@@ -214,13 +230,19 @@ window.scrollComposer = function ({refresh, resize, noticeChanged}) {
     const selected = items.find(([id]) => id === target);
     if (selected) {
       label = selected[1];
-      if (!teamId(target)) remember(target);
+      if (!teamId(target)) {
+        const {name, host} = choices.find(s => s.id === target);
+        destination = {name, host};
+        remember(target);
+      } else destination = null;
     } else if (target) items.push([target, label]);
-    else label = '';
+    else { label = ''; destination = null; }
+    // Keep the original request key across a restart, including after a lost response.
+    if (target !== previous) save();
     const title = target ? label + (selected ? '' : ' · offline') : 'Choose session';
     if (picker.textContent !== title) picker.textContent = title;
     try {
-      if (target && !teamId(target)) sessionStorage.setItem(destinationKey, JSON.stringify({target, label}));
+      if (target && !teamId(target)) sessionStorage.setItem(destinationKey, JSON.stringify({target, label, destination}));
       else sessionStorage.removeItem(destinationKey);
     } catch { /* The picker also works without tab storage. */ }
     controls();
@@ -273,6 +295,7 @@ window.scrollComposer = function ({refresh, resize, noticeChanged}) {
         if (!choices.some(s => s.id === id)) return;
         if (id !== target) {
           request = '';
+          destination = null;
           if (teamId(id) || teamId(target)) last = null;
         }
         manual = true;
@@ -355,13 +378,14 @@ window.scrollComposer = function ({refresh, resize, noticeChanged}) {
       const response = await fetch(config.content, {
         method:'POST', mode:'same-origin', redirect:'error', cache:'no-store',
         headers:{'Content-Type':'application/json', 'X-CSRFToken':config.dataset.csrf},
-        body:JSON.stringify({target, text:field.value, request}), signal:AbortSignal.timeout(25000),
+        body:JSON.stringify({target, destination, text:field.value, request}), signal:AbortSignal.timeout(25000),
       });
       if (response.status === 413) return report('The server cannot accept a request this large. Draft retained.', true);
       if (response.status === 403) return report('Sign in again and reload to send. Draft retained.', true);
       const result = await response.json();
       if (!response.ok) return report(result.error || 'Could not send. Draft retained.', true);
-      if (!result.id || result.target !== target) throw new Error();
+      if (!result.id || (result.target !== target && !(destination &&
+          result.destination?.name === destination.name && result.destination.host === destination.host))) throw new Error();
       last = {id:result.id, label};
       field.value = request = '';
       save();
@@ -390,7 +414,7 @@ window.scrollComposer = function ({refresh, resize, noticeChanged}) {
         try {
           const saved = JSON.parse(sessionStorage.getItem(destinationKey));
           if (saved?.target) {
-            ({target, label} = saved);
+            restoreDestination(saved);
             manual = true;
           }
         } catch { /* Fall back to the selected stream. */ }
